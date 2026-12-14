@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Performances | KMC Gugak</title>
+    <meta
+      name="description"
+      content="Browse KMC Gugak performances by arrangement, member or year. Explore locations, videos and photos."
+    />
+    <link rel="stylesheet" href="/css/performances.css?v=26p1" />
+  </head>
+  <body>
+    <nav>
+      <a href="/" aria-label="Home"
+        ><img src="/assets/logo/full.webp" alt="KMC Gugak"
+      /></a>
+      <div>
+        <a href="/">Home</a><a href="/information.html">About</a
+        ><a aria-current="page" href="/performances">Performances</a
+        ><a href="/arrangements.html">Arrangements</a
+        ><a href="/team.html">Team</a
+        ><a href="/admin/login.html">Admin Login</a>
+      </div>
+      <button id="menu" aria-expanded="false" aria-label="Navigation">
+        ☰
+      </button>
+    </nav>
+    <main>
+      <section id="list">
+        <header>
+          <div>
+            <h1 id="count">Performances</h1>
+            <button id="refresh" title="Refresh performances">Loading…</button>
+          </div>
+          <button class="glass" id="filter">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+            >
+              <path d="M1 5h18M1 10h18M1 15h18" />
+              <path stroke-width="5" d="M6 3v4m8 1v4m-7 1v4" />
+            </svg>
+            Filter
+          </button>
+        </header>
+        <div id="cards" aria-live="polite"></div>
+      </section>
+      <article id="pane"></article>
+    </main>
+    <dialog id="sheet" aria-label="Performance details"></dialog>
+    <dialog id="filters" aria-label="Filter performances">
+      <header>
+        <h2>Filter performances</h2>
+        <button class="close" aria-label="Close filters">×</button>
+      </header>
+      <div id="tabs"></div>
+      <div id="options"></div>
+      <button id="reset">Reset</button><button id="apply"></button>
+    </dialog>
+    <dialog id="gallery" aria-label="Gallery">
+      <header>
+        <h2>Gallery</h2>
+        <button class="close" aria-label="Close gallery">×</button>
+      </header>
+      <div id="grid"></div>
+    </dialog>
+    <dialog id="viewer" aria-label="Media viewer">
+      <div id="stage"></div>
+      <div id="loader" hidden></div>
+      <button class="close" aria-label="Close viewer">×</button>
+      <button id="prev" aria-label="Previous">‹</button
+      ><button id="next" aria-label="Next">›</button>
+      <div id="transport" hidden>
+        <button id="play" aria-label="Play or pause">▶</button>
+        <div id="times"></div>
+        <input
+          id="seek"
+          type="range"
+          min="0"
+          max="10000"
+          value="0"
+          aria-label="Video position"
+        /><button id="sound" aria-label="Mute or unmute"></button>
+      </div>
+      <div id="strip"></div>
+    </dialog>
+    <noscript>Enable JavaScript to browse performances.</noscript>
+    <!-- dependencies -->
+    <script
+      defer
+      src="https://www.gstatic.com/firebasejs/12.16.0/firebase-app-compat.js"
+    ></script>
+    <script
+      defer
+      src="https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore-compat.js"
+    ></script>
+    <script
+      defer
+      src="https://www.gstatic.com/firebasejs/12.16.0/firebase-storage-compat.js"
+    ></script>
+    <script defer src="/js/public.bundle.js?v=20260725p3e"></script>
+    <script
+      defer
+      src="https://www.gstatic.com/firebasejs/12.16.0/firebase-auth-compat.js"
+    ></script>
+    <script defer src="/js/performances.js?v=26p1"></script>
+  </body>
+</html>
