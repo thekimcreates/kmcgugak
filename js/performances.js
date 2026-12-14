@@ -5,26 +5,15 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!$("cards")) {
     const url = new URL(location.href);
     if (!url.searchParams.has("pageVersion")) {
-      url.searchParams.set("pageVersion","26p3");
+      url.searchParams.set("pageVersion", "26p4");
       location.replace(url.href);
     }
     return;
   }
-  const [
-    cards,
-    pane,
-    sheet,
-    filters,
-    gallery,
-    viewer,
-    grid,
-    stage,
-    strip,
-    seek,
-    transport,
-  ] = "cards pane sheet filters gallery viewer grid stage strip seek transport"
-    .split(" ")
-    .map($);
+  const [cards, pane, sheet, filters, gallery, viewer, grid, stage, strip] =
+    "cards pane sheet filters gallery viewer grid stage strip"
+      .split(" ")
+      .map($);
   const demo = window.previewData,
     db = window.kmcFirebase?.db;
   const el = (tag, cls = "", text = "") => {
@@ -113,13 +102,16 @@ document.addEventListener("DOMContentLoaded", () => {
     user = null,
     version = 0,
     loading = false;
-  const own = new Map(),
-    photos = new Map();
+  const photos = new Map();
   function idFromHash() {
     const raw = location.hash.slice(1);
-    try {return decodeURIComponent(raw)} catch {return raw}
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
   }
-  let lastTarget = "";
+  let renderedRows = [];
   let pendingLink = true;
 
   const name = (id) => names.get(id) || id;
@@ -319,7 +311,9 @@ document.addEventListener("DOMContentLoaded", () => {
       history[id ? "pushState" : "replaceState"](
         null,
         "",
-        location.pathname + location.search + (id ? "#" + encodeURIComponent(id) : ""),
+        location.pathname +
+          location.search +
+          (id ? "#" + encodeURIComponent(id) : ""),
       );
     render();
   }
@@ -347,13 +341,17 @@ document.addEventListener("DOMContentLoaded", () => {
   function render(force = false) {
     const id = idFromHash();
     let rows = visible();
-    const target = id && all.find(p=>p.id===id);
+    const target = id && all.find((p) => p.id === id);
     if (target && pendingLink && !rows.includes(target)) {
-      chosen.forEach(group=>group.clear());
+      chosen.forEach((group) => group.clear());
       rows = visible();
     }
-    if (target) pendingLink=false;
-    const selected = id && !target ? null : rows.find(p=>p.id===id) || (split ? rows[0] : null);
+    const reveal = target && pendingLink;
+    if (target) pendingLink = false;
+    const selected =
+      id && !target
+        ? null
+        : rows.find((p) => p.id === id) || (split ? rows[0] : null);
     // Never rewrite a pending link when a cached list is incomplete.
     // Only a deliberate filter edit may deselect an existing performance.
     if (target && !rows.includes(target) && filters.open) {
@@ -365,40 +363,50 @@ document.addEventListener("DOMContentLoaded", () => {
       " performance" +
       (all.length === 1 ? "" : "s");
     const scroll = $("list").scrollTop;
-    cards.replaceChildren();
-    if (id && !target && updated) {
-      const notice=el("p","missing","This performance is unavailable in the current list. ");
-      notice.append(btn("Refresh",load));
-      cards.append(notice);
-    }
-    if (!rows.length) 
-      cards.append(el("p", "", "No performances match these filters."));
-    for (const p of rows) {
-      const c = el("div", "card" + (split && p === selected ? " active" : ""));
-      const b = btn("", () => route(p.id));
-      b.append(cover(p), meta(p));
-      c.append(b);
-      if (user) {
-        if (p.stamp > Date.now()) c.append(choices(p));
-        else
-          c.append(
-            el(
-              "div",
-              "past",
-              p.values[1].includes(user.uid)
-                ? "✓ You attended"
-                : "You didn’t attend",
-            ),
-          );
+    const missing = Boolean(id && !target && updated);
+    if (
+      missing ||
+      !rows.length ||
+      rows.length !== renderedRows.length ||
+      rows.some((row, i) => row !== renderedRows[i])
+    ) {
+      cards.replaceChildren();
+      if (missing) {
+        const notice = el(
+          "p",
+          "missing",
+          "This performance is unavailable in the current list. ",
+        );
+        notice.append(btn("Refresh", load));
+        cards.append(notice);
       }
-      cards.append(c);
+      if (!rows.length)
+        cards.append(el("p", "", "No performances match these filters."));
+      for (const p of rows) {
+        const card = el("div", "card"),
+          button = btn("", () => route(p.id));
+        button.append(cover(p), meta(p));
+        card.append(button);
+        cards.append(card);
+      }
+      renderedRows = missing ? [] : rows;
+      $("list").scrollTop = scroll;
     }
-    $("list").scrollTop = scroll;
-    if(id && selected===target && (lastTarget!==id || force)){
-      const card=cards.children[rows.indexOf(selected)];
-      if(card) $("list").scrollTop=Math.max(0,card.getBoundingClientRect().top-$("list").getBoundingClientRect().top+scroll-100);
+    rows.forEach((row, i) =>
+      cards.children[i + Number(missing)].classList.toggle(
+        "active",
+        split && row === selected,
+      ),
+    );
+    // Only reveal a linked card outside the viewport. A card tap leaves the list in place.
+    if (reveal) {
+      const card = cards.children[rows.indexOf(target)],
+        box = card.getBoundingClientRect(),
+        viewport = $("list").getBoundingClientRect();
+      if (box.bottom <= viewport.top + 90 || box.top >= viewport.bottom)
+        $("list").scrollTop +=
+          box.top + box.height / 2 - viewport.top - (viewport.height + 90) / 2;
     }
-    lastTarget=target?id:"";
     if (split || !selected) sheet.close();
     if (!selected) {
       active = null;
@@ -499,71 +507,27 @@ document.addEventListener("DOMContentLoaded", () => {
     unsure: "Not sure",
     notGoing: "Not going",
   };
-  async function attendance(p, response) {
+  async function attendance(p) {
     const account = user;
     const token = await account.getIdToken();
     const result = await fetch(
-      "https://us-central1-kmc-samulnori.cloudfunctions.net/" +
-        (response ? "set" : "get") +
-        "PerformanceAttendance",
+      "https://us-central1-kmc-samulnori.cloudfunctions.net/getPerformanceAttendance",
       {
         method: "POST",
         headers: {
           Authorization: "Bearer " + token,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ data: { performanceId: p.id, response } }),
+        body: JSON.stringify({ data: { performanceId: p.id } }),
       },
     );
     const data = (await result.json()).result;
-    if (
-      !result.ok ||
-      !data ||
-      account !== user ||
-      (response && data.response !== response)
-    )
+    if (!result.ok || !data || account !== user)
       throw Error("Attendance unavailable");
     return data;
   }
-  const saving = new Set();
-  function choices(p) {
-    const row = el("div", "choices");
-    row.dataset.event = p.id;
-    for (const [value, label] of Object.entries(responses)) {
-      const b = btn(label, async () => {
-        if (saving.has(p.id)) return;
-        saving.add(p.id);
-        syncChoice(p);
-        try {
-          await attendance(p, value);
-          own.set(p.id, value);
-          render(true);
-        } catch {
-          alert("Couldn’t save attendance. Check your sign-in and try again.");
-        } finally {
-          saving.delete(p.id);
-          syncChoice(p);
-        }
-      });
-      b.value = value;
-      b.disabled = saving.has(p.id);
-      b.setAttribute("aria-pressed", own.get(p.id) === value);
-      row.append(b);
-    }
-    return row;
-  }
-  function syncChoice(p) {
-    for (const row of document.querySelectorAll(".choices"))
-      if (row.dataset.event === p.id)
-        for (const b of row.children) {
-          b.disabled = saving.has(p.id);
-          b.setAttribute("aria-pressed", own.get(p.id) === b.value);
-        }
-  }
   function people(p, body, token) {
     const upcoming = p.stamp > Date.now();
-    if (user && upcoming)
-      body.append(el("h3", "", "Are you attending?"), choices(p));
     const list = el("div", "people");
     body.append(el("h3", "", "Member Attendance"), list);
     function fill({ responses: answers = {}, memberNames = {} } = {}) {
@@ -582,7 +546,7 @@ document.addEventListener("DOMContentLoaded", () => {
       );
       const ids = [
         ...new Set([
-          ...(user ? roster : []),
+          ...roster,
           ...p.values[1],
           ...Object.keys(memberNames),
           ...Object.keys(answers),
@@ -626,13 +590,16 @@ document.addEventListener("DOMContentLoaded", () => {
           "",
           { going: "✓", notGoing: "×", unsure: "?" }[state] || "—",
         );
-        mark.setAttribute("aria-label", responses[state] || "No response");
+        mark.setAttribute(
+          "aria-label",
+          upcoming
+            ? responses[state] || "No response"
+            : state === "going"
+              ? "Attended"
+              : "Did not attend",
+        );
         row.append(mark);
         list.append(row);
-      }
-      if (user && answers[user.uid]) {
-        own.set(p.id, answers[user.uid]);
-        syncChoice(p);
       }
     }
     fill();
@@ -674,6 +641,67 @@ document.addEventListener("DOMContentLoaded", () => {
       );
   }
   let items = [];
+  const durations = new Map();
+  function seconds(value) {
+    const parts = String(value ?? "").split(":");
+    if (parts.length > 3 || parts.some((x) => !/^\d+(?:\.\d+)?$/.test(x)))
+      return 0;
+    return parts.reduce((sum, x) => sum * 60 + Number(x), 0);
+  }
+  function videoTime(item, preview) {
+    const label = el("small", "", "…");
+    function display(t) {
+      const n = Math.max(1, Math.round(t));
+      label.textContent =
+        (n >= 3600
+          ? Math.floor(n / 3600) + ":" + two(Math.floor(n / 60) % 60)
+          : Math.floor(n / 60)) +
+        ":" +
+        two(n % 60);
+    }
+    const stored =
+      seconds(item.durationSeconds) ||
+      seconds(item.duration) ||
+      seconds(item.durationMs) / 1000;
+    if (stored) {
+      display(stored);
+      return label;
+    }
+    if (!durations.has(item.url)) {
+      const result = new Promise((resolve) => {
+        const v = preview || el("video");
+        const finish = (t) => {
+          clearTimeout(timer);
+          v.onloadedmetadata = v.ondurationchange = v.onerror = null;
+          if (!preview) {
+            v.removeAttribute("src");
+            v.load();
+          }
+          resolve(t);
+        };
+        const timer = setTimeout(() => finish(0), 20000);
+        v.onloadedmetadata = v.ondurationchange = () => {
+          if (Number.isFinite(v.duration) && v.duration > 0) finish(v.duration);
+        };
+        v.onerror = () => finish(0);
+        if (!preview) {
+          v.preload = "metadata";
+          v.muted = true;
+          v.playsInline = true;
+          v.src = item.url;
+        }
+      });
+      durations.set(item.url, result);
+    }
+    durations.get(item.url).then((t) => {
+      if (t) display(t);
+      else {
+        label.hidden = true;
+        durations.delete(item.url);
+      }
+    });
+    return label;
+  }
   function thumb(i, fn) {
     const item = items[i],
       b = btn("", () => fn(i), "thumb");
@@ -693,14 +721,7 @@ document.addEventListener("DOMContentLoaded", () => {
       v.src = item.url;
       b.append(v);
     } else b.append(picture(src || item.url));
-    if (item.video)
-      b.append(
-        el(
-          "small",
-          "",
-          item.durationSeconds ? clock(item.durationSeconds) : "Video",
-        ),
-      );
+    if (item.video) b.append(videoTime(item, src ? null : b.firstChild));
     return b;
   }
   function detail(p, host, token) {
@@ -811,20 +832,14 @@ document.addEventListener("DOMContentLoaded", () => {
     grid.replaceChildren(...items.map((_, i) => thumb(i, openPhoto)));
     if (!items.length) grid.append(el("p", "", "No gallery media yet."));
     show(gallery);
-    grid.scrollTop = 0;
+    $("gallery-scroll").scrollTop = 0;
   }
   let index = 0,
     video = null,
     muted = true,
-    resume = false,
     origin,
     zoom = 1;
   const busy = (value) => ($("loader").hidden = !value);
-  const clock = (s, precise = false) =>
-    two(Math.floor(s / 60)) +
-    ":" +
-    two(Math.floor(s % 60)) +
-    (precise ? "." + two(Math.floor(s * 100) % 100) : "");
   function stop() {
     if (video) {
       video.pause();
@@ -834,7 +849,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     stage.replaceChildren();
     zoom = 1;
-    viewer.classList.remove("scrub");
   }
   function openPhoto(i) {
     origin = gallery.open
@@ -911,14 +925,15 @@ document.addEventListener("DOMContentLoaded", () => {
     if (gallery.open) grid.children[i]?.scrollIntoView({ block: "nearest" });
     const item = items[i],
       m = el(item.video ? "video" : "img");
-    transport.hidden = !item.video;
+    viewer.classList.toggle("playing-video", item.video);
+    if (item.video) viewer.classList.remove("quiet");
     const ready = () => {
       if (m.isConnected) busy(false);
     };
     m.onerror = () => {
       if (!m.isConnected) return;
       busy(false);
-      transport.hidden = true;
+
       stage.replaceChildren(
         btn("Couldn’t load media · Try again", () => select(i), "glass"),
       );
@@ -933,26 +948,18 @@ document.addEventListener("DOMContentLoaded", () => {
     video = m;
     m.playsInline = true;
     m.muted = muted;
-    volume();
-    seek.value = 0;
-    progress(0);
-    $("play").textContent = "▶";
-    m.onloadeddata = m.oncanplay = m.onseeked = ready;
+    m.controls = true;
+    m.onvolumechange = () => {
+      if (m === video) muted = m.muted;
+    };
+    m.onloadedmetadata =
+      m.oncanplay =
+      m.onplaying =
+      m.onseeked =
+      m.onpause =
+        ready;
     m.onwaiting = m.onseeking = () => {
-      if (m.isConnected) busy(true);
-    };
-    m.onplaying = () => {
-      if (m.isConnected) {
-        ready();
-        $("play").textContent = "Ⅱ";
-      }
-    };
-    m.onpause = () => {
-      if (m.isConnected) $("play").textContent = "▶";
-    };
-    m.ontimeupdate = () => {
-      if (m === video && !viewer.classList.contains("scrub"))
-        progress(m.currentTime);
+      if (m === video && !m.paused) busy(true);
     };
     m.src = item.url;
     m.play().catch(ready);
@@ -965,13 +972,13 @@ document.addEventListener("DOMContentLoaded", () => {
   $("prev").onclick = () => select(index - 1);
   $("next").onclick = () => select(index + 1);
   viewer.onkeydown = (e) => {
-    if (e.target === seek) return;
+    if (e.target === video) return;
     if (e.key === "ArrowRight") select(index + 1);
     if (e.key === "ArrowLeft") select(index - 1);
   };
   let start;
   stage.onpointerdown = (e) => {
-    if (!e.target.closest("button")) start = e;
+    start = e.target.closest("button,video") ? null : e;
   };
   stage.onpointerup = (e) => {
     if (!start) return;
@@ -989,56 +996,15 @@ document.addEventListener("DOMContentLoaded", () => {
       stage.firstChild.style.scale = zoom;
     }
   };
-  function progress(t) {
-    const total = video?.duration || 0;
-    seek.value = total ? (10000 * t) / total : 0;
-    seek.style.setProperty("--p", seek.value / 100 + "%");
-    $("times").replaceChildren(
-      el("span", "", clock(t, true)),
-      el("span", "", clock(total)),
-    );
-  }
-  function volume() {
-    if (video) video.muted = muted;
-    $("sound").textContent = muted ? "🔇" : "🔊";
-    $("sound").setAttribute("aria-pressed", muted);
-  }
-  $("play").onclick = () =>
-    video?.paused ? video.play().catch(() => busy(false)) : video?.pause();
-  $("sound").onclick = () => {
-    muted = !muted;
-    volume();
-  };
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       muted = true;
-      volume();
-      video?.pause();
+      if (video) {
+        video.muted = true;
+        video.pause();
+      }
     }
   });
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "AudioVolumeUp" && video) {
-      muted = false;
-      volume();
-    }
-  });
-  seek.onpointerdown = (e) => {
-    if (!video) return;
-    seek.setPointerCapture(e.pointerId);
-    resume = !video.paused;
-    video.pause();
-    viewer.classList.add("scrub");
-  };
-  seek.oninput = () => {
-    if (video && Number.isFinite(video.duration)) {
-      video.currentTime = (video.duration * seek.value) / 10000;
-      progress(video.currentTime);
-    }
-  };
-  seek.onlostpointercapture = () => {
-    viewer.classList.remove("scrub");
-    if (resume && video) video.play().catch(() => busy(false));
-  };
   let pull = null;
   $("list").addEventListener(
     "touchstart",
@@ -1061,29 +1027,14 @@ document.addEventListener("DOMContentLoaded", () => {
       const cached = JSON.parse(localStorage.getItem(cacheKey));
       if (cached) populate(cached);
     } catch {}
-    let unsubscribe;
+
     try {
       window.firebase?.auth?.().onAuthStateChanged((account) => {
-        unsubscribe?.();
         user = account;
-        own.clear();
+
         photos.clear();
         if (updated) render(true);
         if (filters.open) renderOptions();
-        if (account && db)
-          unsubscribe = db
-            .collection("memberAttendance")
-            .doc(account.uid)
-            .collection("performances")
-            .onSnapshot(
-              (snap) => {
-                if (account !== user) return;
-                own.clear();
-                snap.forEach((d) => own.set(d.id, d.data().response));
-                all.forEach(syncChoice);
-              },
-              () => {},
-            );
       });
     } catch {}
   }

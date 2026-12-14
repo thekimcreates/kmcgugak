@@ -12,7 +12,7 @@
       name="description"
       content="Browse KMC Gugak performances by arrangement, member or year. Explore locations, videos and photos."
     />
-    <link rel="stylesheet" href="/css/performances.css?v=26p3" />
+    <link rel="stylesheet" href="/css/performances.css?v=26p4" />
   </head>
   <body>
     <nav>
@@ -71,7 +71,7 @@
         <h2>Gallery</h2>
         <button class="close" aria-label="Close gallery">×</button>
       </header>
-      <div id="grid"></div>
+      <div id="gallery-scroll"><div id="grid"></div></div>
     </dialog>
     <dialog id="viewer" aria-label="Media viewer">
       <div id="stage"></div>
@@ -79,18 +79,6 @@
       <button class="close" aria-label="Close viewer">×</button>
       <button id="prev" aria-label="Previous">‹</button
       ><button id="next" aria-label="Next">›</button>
-      <div id="transport" hidden>
-        <button id="play" aria-label="Play or pause">▶</button>
-        <div id="times"></div>
-        <input
-          id="seek"
-          type="range"
-          min="0"
-          max="10000"
-          value="0"
-          aria-label="Video position"
-        /><button id="sound" aria-label="Mute or unmute"></button>
-      </div>
       <div id="strip"></div>
     </dialog>
     <noscript>Enable JavaScript to browse performances.</noscript>
@@ -112,6 +100,7 @@
       defer
       src="https://www.gstatic.com/firebasejs/12.16.0/firebase-auth-compat.js"
     ></script>
-    <script defer src="/js/performances.js?v=26p3"></script>
+    <script defer src="/js/performances.js?v=26p4"></script>
   </body>
 </html>
+
