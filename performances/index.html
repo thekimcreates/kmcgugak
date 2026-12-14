@@ -1,347 +1,117 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<script defer src="/js/overlay-history.js?v=20260913allback1"></script>
-    <base href="/">
-    <link rel="canonical" href="https://kmcoc.org/performances/">
-    <script>if (/\/index\.html$/.test(location.pathname)) history.replaceState(null, "", location.pathname.replace(/index\.html$/, "") + location.search + location.hash);</script>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Performances | KMC Gugak</title>
-
+  <head>
+    <meta charset="utf-8" />
     <meta
-        name="description"
-        content="Explore KMC Gugak performances, locations, arrangements, and external photo and video galleries."
-    >
-    <meta name="theme-color" content="#ffffff">
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-    <link rel="dns-prefetch" href="//www.gstatic.com">
-    <link rel="dns-prefetch" href="//firestore.googleapis.com">
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-        rel="stylesheet"
-    >
-
-    <link rel="stylesheet" href="css/style.css?v=20260906polish2">
-    <link rel="stylesheet" href="css/performances.css?v=20261004mobile-preview1">
-<link rel="stylesheet" href="css/site-polish.css?v=20260906ui1">
-    <link rel="stylesheet" href="css/gallery-upload.css?v=20260913preview1">
-<script src="js/logo-cache.js?v=20260906ui1"></script>
-
-<link rel="icon" type="image/png" href="/assets/logo/kmc-gugak-favicon.png?v=20260912">
-<link rel="apple-touch-icon" href="/assets/logo/kmc-gugak-favicon.png?v=20260912">
-<link rel="stylesheet" href="/css/layout-fit.css?v=20260914layout1">
-<script defer src="/js/layout-fit.js?v=20260914layout1"></script>
-</head>
-
-<body class="performances-page">
-
-<header class="navbar" id="navbar">
-    <nav class="nav-container" aria-label="Main navigation">
-        <a href="/" class="logo" aria-label="KMC Samulnori home">
-            <picture>
-                
-                <img data-site-logo="full" data-logo-fallback="assets/logo/kmc-gugak-animated-source.png" alt="KMC Samulnori Logo">
-            </picture>
-        </a>
-
-        <ul class="nav-links">
-            <li><a href="/">Home</a></li>
-            <li><a href="/about/">About</a></li>
-            <li><a href="/performances/" class="active" aria-current="page">Performances</a></li>
-            <li><a href="/arrangements/">Arrangements</a></li>
-            <li><a href="/team/">Team</a></li>
-            
-        </ul>
-
-        <button
-            class="menu-toggle"
-            id="menu-toggle"
-            type="button"
-            aria-label="Open navigation menu"
-            aria-expanded="false"
-            aria-controls="mobile-menu"
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <link rel="icon" href="/assets/logo/kmc-gugak-favicon.png">
+    <title>Performances | KMC Gugak</title>
+    <meta
+      name="description"
+      content="Browse KMC Gugak performances by arrangement, member or year. Explore locations, videos and photos."
+    />
+    <link rel="stylesheet" href="/css/performances.css?v=26p3" />
+  </head>
+  <body>
+    <nav>
+      <a href="/" aria-label="Home"
+        ><img src="/assets/logo/kmc-gugak-animated-source.png" alt="KMC Gugak"
+      /></a>
+      <div>
+        <a href="/">Home</a><a href="/about/">About</a
+        ><a aria-current="page" href="/performances/">Performances</a
+        ><a href="/arrangements/">Arrangements</a
+        ><a href="/team/">Team</a
         >
-            <span></span>
-            <span></span>
-        </button>
+      </div>
+      <button id="menu" aria-expanded="false" aria-label="Navigation">
+        ☰
+      </button>
     </nav>
-
-    <div class="mobile-menu" id="mobile-menu">
-        <a href="/">Home</a>
-        <a href="/about/">About</a>
-        <a href="/performances/" class="active" aria-current="page">Performances</a>
-        <a href="/arrangements/">Arrangements</a>
-        <a href="/team/">Team</a>
-        
-    </div>
-</header>
-
-<main>
-    <section class="performances-hero section" aria-labelledby="performances-page-title">
-        <div class="section-container">
-            <header class="performances-page-header reveal">
-                
-                <h1 id="performances-page-title">Performances</h1>
-                <p class="performances-intro">
-                    Explore our performances and community events. Upcoming ones will appear in here, too.
-                </p>
-            </header>
-        </div>
-    </section>
-
-    <section class="performance-browser" aria-labelledby="performance-list-title">
-        <div class="section-container">
-            <div class="performance-browser-header reveal">
-                <div>
-                    <h2 id="performance-list-title">All Performances</h2>
-                    <p id="performance-count" aria-live="polite">Loading performances…</p>
-                </div>
-            </div>
-
-            <div class="performance-filter-row reveal">
-                <div class="performance-arrangement-filter" id="performance-arrangement-filter">
-                    <span class="performance-filter-label">Filter by Arrangements</span>
-
-                    <button
-                        class="performance-arrangement-trigger"
-                        id="performance-arrangement-trigger"
-                        type="button"
-                        aria-haspopup="true"
-                        aria-expanded="false"
-                        aria-controls="performance-arrangement-popover"
-                        disabled
-                    >
-                        <span id="performance-arrangement-summary">All</span>
-                        <span class="performance-filter-chevron" aria-hidden="true"></span>
-                    </button>
-
-                    <div
-                        class="performance-arrangement-popover"
-                        id="performance-arrangement-popover"
-                        role="group"
-                        aria-label="Filter performances by arrangement"
-                        hidden
-                    >
-                        <label class="performance-check-option performance-check-all">
-                            <input id="performance-filter-all" type="checkbox" checked>
-                            <span class="performance-checkmark" aria-hidden="true"></span>
-                            <span>All</span>
-                        </label>
-
-                        <div class="performance-check-divider" aria-hidden="true"></div>
-                        <div class="performance-filter-options" id="performance-filter-options"></div>
-                    </div>
-                </div>
-
-                <div class="performance-member-filter" id="performance-member-filter">
-                    <span class="performance-filter-label">Filter by Member</span>
-
-                    <button
-                        class="performance-arrangement-trigger"
-                        id="performance-member-trigger"
-                        type="button"
-                        aria-haspopup="true"
-                        aria-expanded="false"
-                        aria-controls="performance-member-popover"
-                        disabled
-                    >
-                        <span id="performance-member-summary">All</span>
-                        <span class="performance-filter-chevron" aria-hidden="true"></span>
-                    </button>
-
-                    <div
-                        class="performance-arrangement-popover"
-                        id="performance-member-popover"
-                        role="group"
-                        aria-label="Filter performances by user"
-                        hidden
-                    >
-                        <label class="performance-check-option performance-check-all">
-                            <input id="performance-member-all" type="checkbox" checked>
-                            <span class="performance-checkmark" aria-hidden="true"></span>
-                            <span>All</span>
-                        </label>
-
-                        <div class="performance-check-divider" aria-hidden="true"></div>
-                        <div class="performance-filter-options" id="performance-member-options"></div>
-                    </div>
-                </div>
-
-                <div class="performance-year-filter" id="performance-year-filter">
-                    <span id="performance-year-label" class="performance-filter-label">Filter by Year</span>
-                    <select id="performance-year" hidden aria-hidden="true" tabindex="-1" disabled>
-                        <option value="all">All</option>
-                    </select>
-                    <button id="performance-year-trigger" class="performance-arrangement-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="performance-year-popover" aria-labelledby="performance-year-label performance-year-summary" disabled>
-                        <span id="performance-year-summary">All</span><span class="performance-filter-chevron" aria-hidden="true"></span>
-                    </button>
-                    <div id="performance-year-popover" class="performance-arrangement-popover performance-year-popover" role="listbox" aria-labelledby="performance-year-label" hidden></div>
-                </div>
-            </div>
-
-            <div
-                class="performances-grid"
-                id="performances-grid"
-                aria-live="polite"
-                aria-busy="true"
+    <main>
+      <section id="list">
+        <header>
+          <div>
+            <h1 id="count">Performances</h1>
+            <button id="refresh" title="Refresh performances">Loading…</button>
+          </div>
+          <button class="glass" id="filter">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
             >
-                <article class="performance-skeleton" aria-hidden="true"></article>
-                <article class="performance-skeleton" aria-hidden="true"></article>
-                <article class="performance-skeleton" aria-hidden="true"></article>
-            </div>
-
-            <div class="performance-empty" id="performance-empty" hidden>
-                <h2>No performances found</h2>
-                <p>There are no performances available for this selection yet.</p>
-            </div>
-        </div>
-    </section>
-</main>
-
-<section
-    class="performance-detail"
-    id="performance-detail"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="performance-detail-title"
-    aria-hidden="true"
-    hidden
->
-    <div class="performance-detail-backdrop" aria-hidden="true"></div>
-
-    <div class="performance-detail-shell">
-        <button
-            class="performance-detail-close"
-            id="performance-detail-close"
-            type="button"
-            aria-label="Close performance details"
-        >
-            <span></span>
-            <span></span>
-        </button>
-
-        <div class="performance-detail-scroll">
-            <header class="performance-detail-hero" id="performance-detail-hero">
-                <div class="performance-detail-hero-overlay"></div>
-                <div class="performance-detail-heading">
-                    <p class="performance-detail-date-time" id="performance-detail-date-time">Performance date</p>
-                    <h2 id="performance-detail-title">Performance Details</h2>
-                    <p class="performance-detail-arrangements" id="performance-detail-arrangements">Performance</p>
-                </div>
-            </header>
-
-            <div class="performance-detail-content">
-                <section class="performance-detail-section" id="performance-location-section">
-                    <div class="performance-detail-section-heading">
-                        <h3>Location</h3>
-                    </div>
-                    <div class="performance-location-details">
-                        <p class="performance-location-name" id="performance-detail-location"></p>
-                        <a
-                            class="performance-location-address"
-                            id="performance-detail-address" aria-label="Open performance location in Google Maps"
-                            href="#"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            hidden
-                        ></a>
-                        <p class="performance-location-address-unavailable" id="performance-detail-address-unavailable" hidden>
-                            Full address unavailable
-                        </p>
-                    </div>
-                </section>
-
-                <section class="performance-detail-section performance-gallery-section" id="performance-gallery-section" hidden>
-                    <div class="performance-detail-section-heading performance-gallery-heading">
-                        <h3>Gallery</h3>
-                        <div class="gallery-upload-actions"><button id="performance-gallery-show-all" class="performance-gallery-show-all" type="button">Show All</button></div>
-                    </div>
-                    <div id="performance-gallery-preview" class="performance-gallery-preview" aria-live="polite"></div>
-                </section>
-
-                <section class="performance-detail-section" id="performance-members-section">
-                    <div class="performance-detail-section-heading">
-                        <h3>Members List</h3>
-                    </div>
-                    <div class="performance-members-list" id="performance-detail-members"></div>
-                </section>
-
-                <section class="performance-detail-section performance-links-section" id="performance-links-section">
-                    <div class="performance-detail-section-heading">
-                        <h3>Links</h3>
-                    </div>
-                    <div class="performance-links" id="performance-detail-links"></div>
-                    <p class="performance-links-empty" id="performance-links-empty" hidden>
-                        No external links have been added yet.
-                    </p>
-                </section>
-            </div>
-        </div>
-    </div>
-</section>
-
-<div id="performance-gallery-modal" class="performance-gallery-modal" hidden aria-hidden="true">
-    <div class="performance-gallery-modal-backdrop"></div>
-    <section class="performance-gallery-modal-shell" role="dialog" aria-modal="true" aria-labelledby="performance-gallery-modal-title">
-        <header class="performance-gallery-modal-header">
-            <h2 id="performance-gallery-modal-title">Performance Gallery</h2>
-            <div class="gallery-upload-actions"><button id="performance-gallery-modal-close" class="performance-gallery-modal-close" type="button" aria-label="Close gallery"><span></span><span></span></button></div>
+              <path d="M1 5h18M1 10h18M1 15h18" />
+              <path stroke-width="5" d="M6 3v4m8 1v4m-7 1v4" />
+            </svg>
+            Filter
+          </button>
         </header>
-        <div id="performance-gallery-grid" class="performance-gallery-grid"></div>
-    </section>
-    <div id="performance-gallery-viewer" class="performance-gallery-viewer" role="dialog" aria-modal="true" aria-label="Expanded gallery media" hidden>
-        <div class="performance-gallery-viewer-backdrop" aria-hidden="true"></div>
-        <button id="performance-gallery-viewer-close" class="performance-gallery-viewer-close" type="button" aria-label="Back to gallery">‹</button>
-        <button id="performance-gallery-viewer-previous" class="performance-gallery-viewer-navigation is-previous" type="button" aria-label="Previous gallery item">‹</button>
-        <div id="performance-gallery-viewer-media" class="performance-gallery-viewer-media"></div>
-        <button id="performance-gallery-viewer-next" class="performance-gallery-viewer-navigation is-next" type="button" aria-label="Next gallery item">›</button>
-        <div id="performance-gallery-filmstrip" class="performance-gallery-filmstrip" aria-label="Gallery items">
-            <div id="performance-gallery-filmstrip-track" class="performance-gallery-filmstrip-track" role="listbox"></div>
-        </div>
-    </div>
-</div>
-
-<footer class="footer">
-    <div class="footer-container">
-        <div class="footer-logo">
-            <img data-site-logo="full" data-logo-fallback="assets/logo/kmc-gugak-animated-source.png" alt="KMC Samulnori Logo">
-        </div>
-
-        <div class="footer-contact">
-            <p>
-                Contact:
-                <a href="mailto:kmc-samulnori@gmail.com">kmc-samulnori@gmail.com</a>
-            </p>
-        </div>
-
-        <div class="footer-bottom">
-            <p>© 2026 KMC Samulnori. All Rights Reserved.</p>
-        </div>
-    </div>
-</footer>
-
-<script defer src="https://www.gstatic.com/firebasejs/12.16.0/firebase-app-compat.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore-compat.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/12.16.0/firebase-storage-compat.js"></script>
-<script defer src="js/public.bundle.js?v=20261002performance-visibility1"></script><script defer src="js/site-information.js?v=20260906ui1"></script>
-
-
-
-
-<script defer src="js/video-preview.js?v=20260908visibleframe1"></script>
-<script defer src="js/performance-list-data.js?v=20261002performance-visibility1"></script>
-<script defer src="js/performance-format.js?v=20260913preview1"></script>
-<script defer src="js/gallery-swipe.js?v=20260914media1"></script>
-<script defer src="js/performance-history.js?v=20260913back1"></script>
-<script defer src="js/gallery-media-cache.js?v=20260914media1"></script>
-<script defer src="js/performances.js?v=20261004mobile-preview1"></script>
-
-<script defer src="js/performance-year-filter.js?v=20260913allback1"></script>
-</body>
+        <div id="cards" aria-live="polite"></div>
+      </section>
+      <article id="pane"></article>
+    </main>
+    <dialog id="sheet" aria-label="Performance details"></dialog>
+    <dialog id="filters" aria-label="Filter performances">
+      <header>
+        <h2>Filter performances</h2>
+        <button class="close" aria-label="Close filters">×</button>
+      </header>
+      <div id="tabs"></div>
+      <div id="options"></div>
+      <button id="reset">Reset</button><button id="apply"></button>
+    </dialog>
+    <dialog id="gallery" aria-label="Gallery">
+      <header>
+        <h2>Gallery</h2>
+        <button class="close" aria-label="Close gallery">×</button>
+      </header>
+      <div id="grid"></div>
+    </dialog>
+    <dialog id="viewer" aria-label="Media viewer">
+      <div id="stage"></div>
+      <div id="loader" hidden></div>
+      <button class="close" aria-label="Close viewer">×</button>
+      <button id="prev" aria-label="Previous">‹</button
+      ><button id="next" aria-label="Next">›</button>
+      <div id="transport" hidden>
+        <button id="play" aria-label="Play or pause">▶</button>
+        <div id="times"></div>
+        <input
+          id="seek"
+          type="range"
+          min="0"
+          max="10000"
+          value="0"
+          aria-label="Video position"
+        /><button id="sound" aria-label="Mute or unmute"></button>
+      </div>
+      <div id="strip"></div>
+    </dialog>
+    <noscript>Enable JavaScript to browse performances.</noscript>
+    <!-- dependencies -->
+    <script
+      defer
+      src="https://www.gstatic.com/firebasejs/12.16.0/firebase-app-compat.js"
+    ></script>
+    <script
+      defer
+      src="https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore-compat.js"
+    ></script>
+    <script
+      defer
+      src="https://www.gstatic.com/firebasejs/12.16.0/firebase-storage-compat.js"
+    ></script>
+    <script defer src="/js/public.bundle.js?v=20261002performance-visibility1"></script>
+    <script
+      defer
+      src="https://www.gstatic.com/firebasejs/12.16.0/firebase-auth-compat.js"
+    ></script>
+    <script defer src="/js/performances.js?v=26p3"></script>
+  </body>
 </html>

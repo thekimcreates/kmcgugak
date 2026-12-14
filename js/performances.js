@@ -1,6 +1,15 @@
 "use strict";
 document.addEventListener("DOMContentLoaded", () => {
   const $ = (id) => document.getElementById(id);
+  // A cached copy of the pre-redesign HTML can request this newer script.
+  if (!$("cards")) {
+    const url = new URL(location.href);
+    if (!url.searchParams.has("pageVersion")) {
+      url.searchParams.set("pageVersion","26p3");
+      location.replace(url.href);
+    }
+    return;
+  }
   const [
     cards,
     pane,
@@ -106,7 +115,13 @@ document.addEventListener("DOMContentLoaded", () => {
     loading = false;
   const own = new Map(),
     photos = new Map();
-  const idFromHash = () => location.hash.slice(1);
+  function idFromHash() {
+    const raw = location.hash.slice(1);
+    try {return decodeURIComponent(raw)} catch {return raw}
+  }
+  let lastTarget = "";
+  let pendingLink = true;
+
   const name = (id) => names.get(id) || id;
   const two = (n) => String(n).padStart(2, "0");
   function eventTime(p) {
@@ -301,16 +316,18 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function route(id) {
     if (id !== idFromHash())
-      history[id && !split ? "pushState" : "replaceState"](
+      history[id ? "pushState" : "replaceState"](
         null,
         "",
-        location.pathname + location.search + (id ? "#" + id : ""),
+        location.pathname + location.search + (id ? "#" + encodeURIComponent(id) : ""),
       );
     render();
   }
   window.addEventListener("hashchange", () => {
     if (viewer.open) viewer.close();
     gallery.close();
+    pendingLink = true;
+    if (filters.open) filters.close();
     render();
   });
   function meta(p) {
@@ -328,11 +345,20 @@ document.addEventListener("DOMContentLoaded", () => {
     return c;
   }
   function render(force = false) {
-    const rows = visible(),
-      id = idFromHash();
-    const selected = rows.find((p) => p.id === id) || (split ? rows[0] : null);
-    if (id && !rows.some((p) => p.id === id) && updated)
+    const id = idFromHash();
+    let rows = visible();
+    const target = id && all.find(p=>p.id===id);
+    if (target && pendingLink && !rows.includes(target)) {
+      chosen.forEach(group=>group.clear());
+      rows = visible();
+    }
+    if (target) pendingLink=false;
+    const selected = id && !target ? null : rows.find(p=>p.id===id) || (split ? rows[0] : null);
+    // Never rewrite a pending link when a cached list is incomplete.
+    // Only a deliberate filter edit may deselect an existing performance.
+    if (target && !rows.includes(target) && filters.open) {
       history.replaceState(null, "", location.pathname + location.search);
+    }
     $("count").textContent =
       rows.length +
       (rows.length === all.length ? "" : " of " + all.length) +
@@ -340,7 +366,12 @@ document.addEventListener("DOMContentLoaded", () => {
       (all.length === 1 ? "" : "s");
     const scroll = $("list").scrollTop;
     cards.replaceChildren();
-    if (!rows.length)
+    if (id && !target && updated) {
+      const notice=el("p","missing","This performance is unavailable in the current list. ");
+      notice.append(btn("Refresh",load));
+      cards.append(notice);
+    }
+    if (!rows.length) 
       cards.append(el("p", "", "No performances match these filters."));
     for (const p of rows) {
       const c = el("div", "card" + (split && p === selected ? " active" : ""));
@@ -363,6 +394,11 @@ document.addEventListener("DOMContentLoaded", () => {
       cards.append(c);
     }
     $("list").scrollTop = scroll;
+    if(id && selected===target && (lastTarget!==id || force)){
+      const card=cards.children[rows.indexOf(selected)];
+      if(card) $("list").scrollTop=Math.max(0,card.getBoundingClientRect().top-$("list").getBoundingClientRect().top+scroll-100);
+    }
+    lastTarget=target?id:"";
     if (split || !selected) sheet.close();
     if (!selected) {
       active = null;
