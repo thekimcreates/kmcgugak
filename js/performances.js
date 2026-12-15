@@ -5,7 +5,7 @@
   if (!$("cards")) {
     const url = new URL(location.href);
     if (!url.searchParams.has("pageVersion")) {
-      url.searchParams.set("pageVersion", "26p5");
+      url.searchParams.set("pageVersion", "26p6");
       location.replace(url.href);
     }
     return;
@@ -178,6 +178,7 @@
   function dismiss(d) {
     if (d === sheet) route("");
     else if (d === viewer) closeViewer();
+    else if (d === gallery) closeGrid();
     else d.close();
   }
   for (const d of document.querySelectorAll("dialog")) {
@@ -878,13 +879,8 @@
     const item = items[i],
       b = btn("", () => fn(i), "thumb");
     b.setAttribute("aria-label", (item.video ? "Video " : "Photo ") + (i + 1));
-    const src = [
-      item.thumbnailDataUrl,
-      item.thumbnailUrl,
-      item.thumbnail,
-      item.thumbUrl,
-      item.previewUrl,
-    ].find((url) => safe(url, true));
+    b.dataset.media = i;
+    const src = previewURL(item);
     if (!src && item.video) {
       const v = el("video");
       v.muted = true;
@@ -994,6 +990,15 @@
         (d.style.translate = "0 " + Math.max(0, m.clientY - y) + "px");
       handle.onpointerup = (m) => {
         handle.onpointermove = null;
+        if (d === gallery && m.clientY - y > 75) {
+          closeGrid();
+          return;
+        }
+        if (d === gallery)
+          d.animate(
+            [{ translate: d.style.translate }, { translate: "0 0" }],
+            timing(190),
+          );
         d.style.translate = "";
         if (m.clientY - y > 75) dismiss(d);
       };
@@ -1011,86 +1016,221 @@
     show(gallery);
     $("gallery-scroll").scrollTop = 0;
   }
+  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const timing = (duration) => ({
+    duration: reduced() ? 0 : duration,
+    easing: "cubic-bezier(.22,.72,.16,1)",
+  });
+  function closeGrid() {
+    if (!gallery.open || gallery.classList.contains("leaving")) return;
+    const from = gallery.getBoundingClientRect();
+    gallery.style.translate = "";
+    const dy = from.top - gallery.getBoundingClientRect().top;
+    gallery.classList.add("leaving");
+    const effect = gallery.animate(
+      [
+        { transform: "translateY(" + dy + "px)", opacity: 1 },
+        {
+          transform: document.body.classList.contains("wide")
+            ? "translateY(" + (dy + 42) + "px) scale(.91)"
+            : "translateY(105%)",
+          opacity: 0,
+        },
+      ],
+      { ...timing(255), fill: "forwards" },
+    );
+    effect.finished
+      .then(() => {
+        gallery.close();
+        effect.cancel();
+        gallery.classList.remove("leaving");
+      })
+      .catch(() => gallery.classList.remove("leaving"));
+  }
+  function previewURL(item) {
+    return [
+      item.thumbnailDataUrl,
+      item.thumbnailUrl,
+      item.thumbnailURL,
+      item.thumbnail,
+      item.thumbUrl,
+      item.previewUrl,
+      item.lowResUrl,
+    ].find((url) => url !== item.url && safe(url, true));
+  }
   let index = 0,
     video = null,
-    muted = true,
-    origin,
-    zoom = 1;
+    frame = null,
+    gesture = null,
+    closing = false,
+    zoom = 1,
+    muted = false;
   const busy = (value) => ($("loader").hidden = !value);
-  function stop() {
-    if (video) {
-      video.pause();
-      video.removeAttribute("src");
-      video.load();
-      video = null;
-    }
-    stage.replaceChildren();
-    zoom = 1;
-  }
-  function openPhoto(i) {
-    origin = gallery.open
-      ? grid.children[i]
-      : [
-          ...document.querySelectorAll(".preview .thumb,.stripPreview .thumb"),
-        ].find((b) => b.getAttribute("aria-label").endsWith(" " + (i + 1)));
-    strip.replaceChildren(...items.map((_, j) => thumb(j, select)));
-    viewer.className = "";
-    show(viewer);
-    select(i);
-    fly(false);
-  }
-  function fly(back) {
-    const target = gallery.open
-      ? grid.children[index]
-      : [
-          ...document.querySelectorAll(".preview .thumb,.stripPreview .thumb"),
-        ].find((b) =>
-          b.getAttribute("aria-label").endsWith(" " + (index + 1)),
-        ) || origin;
-    if (
-      !target ||
-      !stage.firstChild ||
-      !stage.firstChild.animate ||
-      matchMedia("(prefers-reduced-motion:reduce)").matches
-    )
-      return;
-    const r = target.getBoundingClientRect();
-    if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
-    return stage.firstChild.animate(
-      [
-        {
-          transform:
-            "translate(" +
-            (r.x + r.width / 2 - innerWidth / 2) +
-            "px," +
-            (r.y + r.height / 2 - innerHeight / 2) +
-            "px) scale(" +
-            r.width / innerWidth +
-            ")",
-        },
-        { transform: "none" },
-      ],
-      {
-        duration: 230,
-        direction: back ? "reverse" : "normal",
-        easing: "ease-in-out",
-      },
+  const step = () => stage.clientWidth + 24;
+  const move = (x, y = 0, s = 1) =>
+    "translate3d(" + x + "px," + y + "px,0) scale(" + s + ")";
+  function targetFor(i) {
+    if (gallery.open) return grid.children[i];
+    return document.querySelector(
+      '.preview [data-media="' +
+        i +
+        '"],.stripPreview [data-media="' +
+        i +
+        '"]',
     );
   }
+  function stop() {
+    if (video) {
+      const old = video;
+      video = null;
+      old.pause();
+      old.removeAttribute("src");
+      old.load();
+    }
+    gesture = null;
+    zoom = 1;
+    stage.replaceChildren();
+  }
+  function openPhoto(i) {
+    if (viewer.open) return;
+    closing = false;
+    viewer.className = "";
+    strip.replaceChildren(...items.map((_, j) => thumb(j, select)));
+    show(viewer);
+    select(i);
+    const start = thumbnailPose();
+    if (start) frame.animate([start, fullPose()], timing(315));
+    viewer.animate(
+      [{ backgroundColor: "transparent" }, { backgroundColor: "black" }],
+      timing(295),
+    );
+  }
+  const fullPose = () => ({
+    transform: move(0),
+    clipPath: "inset(0px 0px round 0px)",
+  });
+  // Match the square crop at the thumbnail, keeping the actual media aspect ratio.
+  function thumbnailPose() {
+    const tile = targetFor(index);
+    if (!tile) return null;
+    const r = tile.getBoundingClientRect(),
+      box = stage.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const media = video || frame.querySelector(".original");
+    const preview = frame.querySelector(".low");
+    const width =
+      media?.videoWidth ||
+      media?.naturalWidth ||
+      preview?.naturalWidth ||
+      preview?.videoWidth ||
+      preview?.getAttribute("width") ||
+      box.width;
+    const height =
+      media?.videoHeight ||
+      media?.naturalHeight ||
+      preview?.naturalHeight ||
+      preview?.videoHeight ||
+      preview?.getAttribute("height") ||
+      box.height;
+    const fit = Math.min(box.width / width, box.height / height);
+    const ratio = Math.max(r.width / width, r.height / height) / fit;
+    const x = (box.width - r.width / ratio) / 2,
+      y = (box.height - r.height / ratio) / 2;
+    return {
+      transform: move(
+        r.left + r.width / 2 - box.left - box.width / 2,
+        r.top + r.height / 2 - box.top - box.height / 2,
+        ratio,
+      ),
+      clipPath: "inset(" + y + "px " + x + "px round " + 8 / ratio + "px)",
+    };
+  }
   function closeViewer() {
-    const animation = fly(true);
-    if (animation) animation.onfinish = () => viewer.close();
-    else viewer.close();
+    if (closing || !viewer.open) return;
+    closing = true;
+    gesture = null;
+    busy(false);
+    video?.pause();
+    stage.querySelectorAll(".neighbor").forEach((n) => n.remove());
+    viewer.classList.add("quiet");
+    // Swiping past the small preview row needs the full grid as the return surface.
+    if (!gallery.open && !targetFor(index)) {
+      viewer.close();
+      gallery.classList.add("return-grid");
+      openGrid();
+      show(viewer);
+      grid.children[index]?.scrollIntoView({ block: "center" });
+    }
+    viewer.classList.add("returning");
+    const end = thumbnailPose();
+    const current = getComputedStyle(frame).transform;
+    frame.style.scale = "";
+    frame.getAnimations().forEach((a) => a.cancel());
+    const options = { ...timing(270), fill: "both" };
+    viewer.animate(
+      [
+        { backgroundColor: getComputedStyle(viewer).backgroundColor },
+        { backgroundColor: "transparent" },
+      ],
+      options,
+    );
+    const animation = frame.animate(
+      [
+        { ...fullPose(), transform: current },
+        end || { opacity: 0, transform: move(0, 90, 0.8) },
+      ],
+      options,
+    );
+    animation.finished.then(() => viewer.close()).catch(() => {});
   }
   viewer.onclose = () => {
+    if (viewer.open) return;
+    gallery.classList.remove("return-grid");
+    closing = false;
     stop();
     strip.replaceChildren();
+    viewer.getAnimations().forEach((a) => a.cancel());
+    viewer.style.backgroundColor = "";
   };
+  function layer(i) {
+    const item = items[i],
+      panel = el("div", "slide");
+    const thumb =
+      targetFor(i)?.querySelector("img") ||
+      strip.children[i]?.querySelector("img");
+    const source = previewURL(item) || thumb?.src || (!item.video && item.url);
+    if (!item.video && !previewURL(item) && thumb?.naturalWidth) {
+      const copy = el("canvas", "low");
+      copy.width = 180;
+      copy.height = Math.max(
+        1,
+        Math.round((180 * thumb.naturalHeight) / thumb.naturalWidth),
+      );
+      copy.getContext("2d").drawImage(thumb, 0, 0, copy.width, copy.height);
+      panel.append(copy);
+    } else if (source) {
+      const low = el("img", "low");
+      low.alt = "";
+      low.draggable = false;
+      low.onerror = () => low.remove();
+      low.src = source;
+      panel.append(low);
+    } else if (item.video) {
+      const poster = el("video", "low");
+      poster.muted = true;
+      poster.playsInline = true;
+      poster.preload = "metadata";
+      poster.src = item.url;
+      panel.append(poster);
+    }
+    return panel;
+  }
   function select(i, center = true) {
-    if (i < 0 || i >= items.length) return;
+    if (closing || !viewer.open || i < 0 || i >= items.length) return;
     stop();
     index = i;
     busy(true);
+    viewer.style.backgroundColor = "";
     $("prev").hidden = i === 0;
     $("next").hidden = i === items.length - 1;
     strip.querySelector(".current")?.classList.remove("current");
@@ -1101,24 +1241,39 @@
         tile.offsetLeft + tile.offsetWidth / 2 - strip.clientWidth / 2;
     if (gallery.open) grid.children[i]?.scrollIntoView({ block: "nearest" });
     const item = items[i],
-      m = el(item.video ? "video" : "img");
+      m = el(item.video ? "video" : "img", "original");
     viewer.classList.toggle("playing-video", item.video);
     if (item.video) viewer.classList.remove("quiet");
+    const panel = (frame = layer(i));
+    stage.append(panel);
     const ready = () => {
-      if (m.isConnected) busy(false);
+      if (frame === panel && m.isConnected) busy(false);
+    };
+    const reveal = () => {
+      if (frame !== panel || !m.isConnected) return;
+      m.classList.add("visible");
+      ready();
+      setTimeout(() => panel.querySelector(".low")?.remove(), 220);
     };
     m.onerror = () => {
       if (!m.isConnected) return;
       busy(false);
-
-      stage.replaceChildren(
+      m.remove();
+      panel.append(
         btn("Couldn’t load media · Try again", () => select(i), "glass"),
       );
     };
-    stage.append(m);
+    panel.append(m);
     if (!item.video) {
       m.alt = "Performance photo " + (i + 1);
-      m.onload = ready;
+      m.draggable = false;
+      m.onload = () => {
+        if (m.decode)
+          m.decode()
+            .catch(() => {})
+            .then(reveal);
+        else reveal();
+      };
       loadPicture(m, item.url);
       return;
     }
@@ -1127,60 +1282,239 @@
     m.muted = muted;
     m.controls = true;
     m.onvolumechange = () => {
-      if (m === video) muted = m.muted;
+      if (video === m) muted = m.muted;
     };
-    m.onloadedmetadata =
-      m.oncanplay =
-      m.onplaying =
-      m.onseeked =
-      m.onpause =
-        ready;
+    m.onloadeddata = m.onplaying = reveal;
+    m.oncanplay = m.onseeked = m.onpause = ready;
     m.onwaiting = m.onseeking = () => {
-      if (m === video && !m.paused) busy(true);
+      if (video === m && !m.paused) busy(true);
     };
     m.src = item.url;
-    m.play().catch(ready);
+    // Keep play() in the initiating gesture. Safari can require a second explicit tap.
+    m.play().catch(() => {
+      if (video !== m || !m.isConnected) return;
+      ready();
+      m.classList.add("visible");
+      if (!m.error && m.paused) {
+        const play = btn(
+          "Play video",
+          () =>
+            m
+              .play()
+              .then(() => play.remove())
+              .catch(ready),
+          "glass",
+        );
+        m.addEventListener("playing", () => play.remove(), { once: true });
+        panel.append(play);
+      }
+    });
   }
   strip.onscroll = () => {
-    if (!viewer.open || !strip.firstChild) return;
+    if (!viewer.open || closing || gesture || !strip.firstChild) return;
     const i = Math.round(strip.scrollLeft / (strip.firstChild.offsetWidth + 7));
     if (i !== index) select(i, false);
   };
-  $("prev").onclick = () => select(index - 1);
-  $("next").onclick = () => select(index + 1);
+  function advance(i) {
+    if (i < 0 || i >= items.length || closing) return;
+    const offset = (i - index) * step(),
+      old = frame;
+    const x = gesture?.dx || 0;
+    // Replace outgoing video with a silent frame before releasing its player.
+    if (video) {
+      try {
+        const still = el("canvas");
+        still.width = video.videoWidth;
+        still.height = video.videoHeight;
+        still.getContext("2d").drawImage(video, 0, 0);
+        old.append(still);
+      } catch {}
+    }
+    select(i);
+    old.classList.add("neighbor");
+    stage.prepend(old);
+    old
+      .animate(
+        [{ transform: move(x) }, { transform: move(-offset) }],
+        timing(250),
+      )
+      .finished.then(() => old.remove())
+      .catch(() => old.remove());
+    frame.animate(
+      [{ transform: move(x + offset) }, { transform: move(0) }],
+      timing(250),
+    );
+  }
+  $("prev").onclick = () => advance(index - 1);
+  $("next").onclick = () => advance(index + 1);
   viewer.onkeydown = (e) => {
     if (e.target === video) return;
-    if (e.key === "ArrowRight") select(index + 1);
-    if (e.key === "ArrowLeft") select(index - 1);
+    if (e.key === "ArrowRight") advance(index + 1);
+    if (e.key === "ArrowLeft") advance(index - 1);
   };
-  let start;
+  let suppress = false;
+  stage.addEventListener(
+    "click",
+    (e) => {
+      if (suppress) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        suppress = false;
+      }
+    },
+    true,
+  );
   stage.onpointerdown = (e) => {
-    start = e.target.closest("button,video") ? null : e;
+    if (
+      gesture ||
+      closing ||
+      !e.isPrimary ||
+      e.button !== 0 ||
+      e.target.closest("button")
+    )
+      return;
+    suppress = false;
+    const rect = stage.getBoundingClientRect();
+    if (
+      video &&
+      e.target === video &&
+      (e.clientY > rect.bottom - 60 || e.clientY < rect.top + 38)
+    )
+      return;
+    gesture = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      dx: 0,
+      dy: 0,
+      samples: [e],
+    };
   };
-  stage.onpointerup = (e) => {
-    if (!start) return;
-    const x = e.clientX - start.clientX,
-      y = e.clientY - start.clientY;
-    start = null;
-    if (Math.abs(x) > 55 && Math.abs(x) > Math.abs(y))
-      select(index + (x > 0 ? -1 : 1));
-    else if (y > 80) closeViewer();
-    else if (Math.hypot(x, y) < 12) viewer.classList.toggle("quiet");
+  function follow(e) {
+    const g = gesture;
+    if (!g || g.id !== e.pointerId) return;
+    const dx = e.clientX - g.x,
+      dy = e.clientY - g.y;
+    if (!g.axis) {
+      if (Math.hypot(dx, dy) < 7) return;
+      g.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      if (
+        e.isTrusted &&
+        stage.hasPointerCapture(e.pointerId) === false &&
+        e.buttons
+      )
+        stage.setPointerCapture(e.pointerId);
+      frame.getAnimations().forEach((a) => a.cancel());
+      suppress = true;
+    }
+    g.samples.push(e);
+    while (g.samples.length > 2 && e.timeStamp - g.samples[0].timeStamp > 105)
+      g.samples.shift();
+    if (g.axis === "x") {
+      const next = index + (dx < 0 ? 1 : -1);
+      if (g.next !== next) {
+        g.next = next;
+        g.adjacent?.remove();
+        g.adjacent = null;
+        if (items[next]) {
+          g.adjacent = layer(next);
+          g.adjacent.classList.add("neighbor");
+          stage.append(g.adjacent);
+        }
+      }
+      g.dx = g.adjacent ? dx : dx * 0.22;
+      frame.style.transform = move(g.dx);
+      if (g.adjacent)
+        g.adjacent.style.transform = move(g.dx + (next - index) * step());
+    } else {
+      g.dy = Math.max(0, dy);
+      const progress = Math.min(1, g.dy / (stage.clientHeight * 0.75));
+      frame.style.transform = move(
+        dx,
+        dy < 0 ? dy * 0.16 : dy,
+        1 - progress * 0.42,
+      );
+      viewer.style.backgroundColor =
+        "rgba(0,0,0," + (1 - progress * 0.85) + ")";
+    }
+  }
+  stage.onpointermove = follow;
+  function finish(e, cancel = false) {
+    const g = gesture;
+    if (!g || e.pointerId !== g.id) return;
+    if (!cancel) follow(e);
+    if (!g.axis) {
+      gesture = null;
+      if (!cancel && !video) viewer.classList.toggle("quiet");
+      return;
+    }
+    const first = g.samples[0],
+      dt = Math.max(1, e.timeStamp - first.timeStamp);
+    const velocity =
+      dt > 160
+        ? 0
+        : (g.axis === "x"
+            ? e.clientX - first.clientX
+            : e.clientY - first.clientY) / dt;
+    if (
+      !cancel &&
+      g.axis === "x" &&
+      g.adjacent &&
+      (Math.abs(g.dx) >= stage.clientWidth * 0.5 ||
+        (Math.abs(g.dx) > 18 && Math.sign(g.dx) * velocity > 0.45))
+    ) {
+      advance(g.next);
+      return;
+    }
+    if (
+      !cancel &&
+      g.axis === "y" &&
+      (g.dy > Math.min(145, stage.clientHeight * 0.22) ||
+        (g.dy > 22 && velocity > 0.5))
+    ) {
+      closeViewer();
+      return;
+    }
+    gesture = null;
+    frame.animate(
+      [{ transform: frame.style.transform }, { transform: move(0) }],
+      timing(210),
+    );
+    frame.style.transform = "";
+    if (g.adjacent) {
+      const n = g.adjacent;
+      n.animate(
+        [
+          { transform: n.style.transform },
+          { transform: move((g.next - index) * step()) },
+        ],
+        timing(210),
+      )
+        .finished.then(() => n.remove())
+        .catch(() => n.remove());
+    }
+    viewer.animate(
+      [
+        { backgroundColor: getComputedStyle(viewer).backgroundColor },
+        { backgroundColor: "black" },
+      ],
+      timing(210),
+    );
+    viewer.style.backgroundColor = "";
+  }
+  stage.onpointerup = (e) => finish(e);
+  stage.onpointercancel = (e) => finish(e, true);
+  stage.onlostpointercapture = (e) => {
+    if (e.target === stage) finish(e, true);
   };
   stage.ondblclick = () => {
-    if (!video && stage.firstChild) {
+    if (!video && frame) {
       zoom = zoom === 1 ? 2 : 1;
-      stage.firstChild.style.scale = zoom;
+      frame.style.scale = zoom;
     }
   };
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      muted = true;
-      if (video) {
-        video.muted = true;
-        video.pause();
-      }
-    }
+    if (document.hidden) video?.pause();
   });
   let pull = null;
   $("list").addEventListener(

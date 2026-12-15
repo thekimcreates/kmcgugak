@@ -58,7 +58,7 @@ button {
 button:hover,
 a:hover {
   filter: brightness(1.15);
-  text-decoration: underline;
+  text-decoration: none;
 }
 button:disabled {
   opacity: 0.55;
@@ -904,4 +904,101 @@ dialog header {
 }
 #sheet .placeholder.cover {
   flex: none;
+}
+
+#viewer,
+#viewer::backdrop {
+  transition: none;
+  backdrop-filter: none;
+  background: transparent;
+  transform: none;
+}
+#viewer[open] {
+  background: black;
+  opacity: 1;
+  transform: none;
+}
+#gallery.leaving {
+  pointer-events: none;
+}
+#gallery.leaving::backdrop {
+  opacity: 0;
+}
+#gallery:not([open]),
+#gallery:not([open])::backdrop {
+  transition: none;
+  display: none;
+}
+#stage,
+#viewer.playing-video #stage,
+#stage video {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+#stage {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.slide {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: black;
+  overflow: hidden;
+  will-change: transform;
+}
+.slide img,
+.slide canvas {
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+.slide canvas {
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+}
+.slide .low {
+  filter: blur(5px);
+  pointer-events: none;
+}
+.slide .original {
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.slide .visible {
+  opacity: 1;
+}
+.slide .glass {
+  position: relative;
+  z-index: 1;
+  background: #181818cc;
+}
+.neighbor {
+  pointer-events: none;
+}
+#stage video {
+  max-height: 100%;
+}
+#viewer.returning #stage {
+  overflow: visible;
+}
+#gallery.return-grid[open],
+#gallery.return-grid[open]::backdrop {
+  transition: none;
+  transform: none;
+  opacity: 1;
+}
+#viewer .close,
+#viewer #next,
+#viewer #prev {
+  z-index: 2;
+}
+#viewer.quiet #loader {
+  opacity: 0;
 }
