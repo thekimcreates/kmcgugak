@@ -5,7 +5,7 @@
   if (!$("cards")) {
     const url = new URL(location.href);
     if (!url.searchParams.has("pageVersion")) {
-      url.searchParams.set("pageVersion", "26p6");
+      url.searchParams.set("pageVersion", "26p7");
       location.replace(url.href);
     }
     return;
@@ -1098,6 +1098,7 @@
     strip.replaceChildren(...items.map((_, j) => thumb(j, select)));
     show(viewer);
     select(i);
+    requestAnimationFrame(alignFilmstrip);
     const start = thumbnailPose();
     if (start) frame.animate([start, fullPose()], timing(315));
     viewer.animate(
@@ -1188,6 +1189,8 @@
     gallery.classList.remove("return-grid");
     closing = false;
     stop();
+    stripTouch = undefined;
+    clearTimeout(settleTimer);
     strip.replaceChildren();
     viewer.getAnimations().forEach((a) => a.cancel());
     viewer.style.backgroundColor = "";
@@ -1236,9 +1239,7 @@
     strip.querySelector(".current")?.classList.remove("current");
     const tile = strip.children[i];
     tile.classList.add("current");
-    if (center)
-      strip.scrollLeft =
-        tile.offsetLeft + tile.offsetWidth / 2 - strip.clientWidth / 2;
+    if (center) alignFilmstrip();
     if (gallery.open) grid.children[i]?.scrollIntoView({ block: "nearest" });
     const item = items[i],
       m = el(item.video ? "video" : "img", "original");
@@ -1310,11 +1311,93 @@
       }
     });
   }
+  // Grid clicks, arrows and viewer swipes own selection until the user
+  // actually scrolls the filmstrip. Native snapping can emit delayed events.
+  let browsingStrip = false,
+    settleTimer,
+    stripTouch;
+  function centeredOffset(tile) {
+    return tile.offsetLeft + (tile.offsetWidth - strip.clientWidth) / 2;
+  }
+  function alignFilmstrip() {
+    browsingStrip = false;
+    clearTimeout(settleTimer);
+    const tile = strip.children[index];
+    if (!viewer.open || closing || !tile || !strip.clientWidth) return;
+    const left = Math.max(
+      0,
+      Math.min(strip.scrollWidth - strip.clientWidth, centeredOffset(tile)),
+    );
+    if (Math.abs(strip.scrollLeft - left) > 1)
+      strip.scrollTo({ left, behavior: "instant" });
+  }
+  function settleSoon() {
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      if (stripTouch === undefined) alignFilmstrip();
+    }, 240);
+  }
+  function beginBrowsing() {
+    browsingStrip = true;
+    settleSoon();
+  }
+  strip.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.deltaX || e.shiftKey) beginBrowsing();
+    },
+    { passive: true },
+  );
+  strip.addEventListener(
+    "touchstart",
+    (e) => {
+      stripTouch = e.touches[0]?.clientX;
+      clearTimeout(settleTimer);
+    },
+    { passive: true },
+  );
+  strip.addEventListener(
+    "touchmove",
+    (e) => {
+      if (Math.abs(e.touches[0].clientX - stripTouch) > 3) beginBrowsing();
+    },
+    { passive: true },
+  );
+  for (const type of ["touchend", "touchcancel"])
+    strip.addEventListener(
+      type,
+      () => {
+        stripTouch = undefined;
+        settleSoon();
+      },
+      { passive: true },
+    );
   strip.onscroll = () => {
     if (!viewer.open || closing || gesture || !strip.firstChild) return;
-    const i = Math.round(strip.scrollLeft / (strip.firstChild.offsetWidth + 7));
-    if (i !== index) select(i, false);
+    if (!browsingStrip) {
+      alignFilmstrip();
+      return;
+    }
+    settleSoon();
+    // Use the actual tile centers, including fractional layout and responsive gaps.
+    let lo = 0,
+      hi = strip.children.length - 1;
+    const x = strip.scrollLeft;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (
+        x <
+        (centeredOffset(strip.children[mid]) +
+          centeredOffset(strip.children[mid + 1])) /
+          2
+      )
+        hi = mid;
+      else lo = mid + 1;
+    }
+    if (lo !== index) select(lo, false);
   };
+  window.addEventListener("resize", alignFilmstrip);
+  if (window.ResizeObserver) new ResizeObserver(alignFilmstrip).observe(strip);
   function advance(i) {
     if (i < 0 || i >= items.length || closing) return;
     const offset = (i - index) * step(),
@@ -1349,6 +1432,7 @@
   $("next").onclick = () => advance(index + 1);
   viewer.onkeydown = (e) => {
     if (e.target === video) return;
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") e.preventDefault();
     if (e.key === "ArrowRight") advance(index + 1);
     if (e.key === "ArrowLeft") advance(index - 1);
   };
