@@ -1,11 +1,11 @@
 "use strict";
-document.addEventListener("DOMContentLoaded", () => {
+(() => {
   const $ = (id) => document.getElementById(id);
   // A cached copy of the pre-redesign HTML can request this newer script.
   if (!$("cards")) {
     const url = new URL(location.href);
     if (!url.searchParams.has("pageVersion")) {
-      url.searchParams.set("pageVersion", "26p4");
+      url.searchParams.set("pageVersion", "26p5");
       location.replace(url.href);
     }
     return;
@@ -14,8 +14,8 @@ document.addEventListener("DOMContentLoaded", () => {
     "cards pane sheet filters gallery viewer grid stage strip"
       .split(" ")
       .map($);
-  const demo = window.previewData,
-    db = window.kmcFirebase?.db;
+  const demo = window.previewData;
+  let db;
   const el = (tag, cls = "", text = "") => {
     const n = document.createElement(tag);
     n.className = cls;
@@ -45,15 +45,132 @@ document.addEventListener("DOMContentLoaded", () => {
       return "";
     }
   }
-  function picture(url, alt = "") {
+  // A blocked database or a full disk must never block live content.
+  const database = new Promise((resolve) => {
+    const request = indexedDB.open("kmc-public-performances", 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("catalogue");
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+    request.onerror = request.onblocked = () => resolve(null);
+  }).catch(() => null);
+  function limited(task, ms) {
+    let timer;
+    return Promise.race([
+      task,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+      }),
+    ]).finally(() => clearTimeout(timer));
+  }
+  async function readSaved(store, key) {
+    try {
+      const db = await database;
+      if (db)
+        return await new Promise((resolve, reject) => {
+          const req = db.transaction(store).objectStore(store).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = reject;
+        });
+    } catch {}
+    return null;
+  }
+  async function saveCatalogue(data) {
+    try {
+      const db = await database;
+      if (!db) return;
+      const tx = db.transaction("catalogue", "readwrite");
+      tx.objectStore("catalogue").put(data, "public");
+      tx.oncomplete = () => {
+        try {
+          localStorage.removeItem(cacheKey);
+        } catch {}
+      };
+    } catch {}
+  }
+  let worker;
+  try {
+    worker = navigator.serviceWorker;
+  } catch {}
+  const controlled = new Promise((resolve) => {
+    if (!worker || demo) return resolve();
+    if (worker.controller) resolve();
+    else worker.addEventListener("controllerchange", resolve, { once: true });
+    worker
+      .register("/performances/media-worker.js", { scope: "/performances/" })
+      .catch(() => resolve());
+  }).catch(() => {});
+  async function loadPicture(img, src) {
+    if (!src.startsWith("data:")) await limited(controlled, 250);
+    const failure = img.onerror;
+    img.onerror = () => {
+      worker?.controller?.postMessage({ failedImage: src });
+      img.onerror = failure;
+      failure?.call(img);
+    };
+    img.src = src;
+  }
+  function picture(url, alt = "", personal = false) {
     const src = safe(url, true);
     if (!src) return el("span", "blank", "♫");
     const img = new Image();
     img.alt = alt;
-    img.loading = "lazy";
-    img.src = src;
+    img.decoding = "async";
+    img.className = "loading-image";
+    img.onload = () => img.classList.remove("loading-image");
     img.onerror = () => img.replaceWith(el("span", "blank", "♫"));
+    img.loading = "lazy";
+    if (personal || src.startsWith("data:")) img.src = src;
+    else loadPicture(img, src);
     return img;
+  }
+  function skeleton() {
+    const block = (cls) => el("div", "placeholder " + cls);
+    function lines() {
+      const box = el("div", "meta");
+      box.append(block("title-line"), block("date-line"), block("music-line"));
+      return box;
+    }
+    cards.setAttribute("aria-busy", "true");
+    cards.replaceChildren();
+    for (let i = 0; i < 4; i++) {
+      const card = el("div", "card");
+      card.setAttribute("aria-hidden", "true");
+      card.append(block("cover"), lines());
+      cards.append(card);
+    }
+    pane.replaceChildren();
+    if (!split && !idFromHash()) {
+      sheet.close();
+      return;
+    }
+    const host = split ? pane : sheet;
+    host.replaceChildren();
+    const tiles = el("div", "preview");
+    for (let i = 0; i < 4; i++) tiles.append(block("thumb"));
+    const body = el("div", "body skeleton-body");
+    if (split) {
+      sheet.close();
+      const hero = el("div", "hero");
+      tiles.className = "skeleton-tiles";
+      hero.append(block("cover"), tiles);
+      host.append(hero, lines());
+    } else {
+      const cover = block("cover");
+      const close = btn("×", () => route(""), "close");
+      close.setAttribute("aria-label", "Close details");
+      cover.append(close);
+      host.append(cover, lines());
+      body.append(tiles);
+      show(sheet);
+    }
+    body.append(block("title-line"));
+    for (let i = 0; i < 6; i++) body.append(block("member-line"));
+    host.append(body);
   }
   function show(d) {
     if (!d.open) d.showModal();
@@ -171,7 +288,29 @@ document.addEventListener("DOMContentLoaded", () => {
         : values[0].join(" · ") || "Arrangement details coming soon",
     };
   }
+  let snapshot, queued;
   function populate(data) {
+    if (gallery.open || viewer.open) {
+      queued = data;
+      return;
+    }
+    const same =
+      snapshot &&
+      ["records", "members", "arrangements"].every(
+        (k) => JSON.stringify(snapshot[k]) === JSON.stringify(data[k]),
+      );
+    snapshot = data;
+    if (same) {
+      updated = data.savedAt;
+      status();
+      return;
+    }
+    cards.removeAttribute("aria-busy");
+    $("filter").disabled = false;
+    const oldBody = (split ? pane : sheet).querySelector(".body");
+    const offset = oldBody?.scrollTop || 0;
+    const oldId = active?.id;
+
     names = new Map();
     for (const m of data.members || []) {
       const parts = m.name
@@ -207,6 +346,8 @@ document.addEventListener("DOMContentLoaded", () => {
     updated = data.savedAt;
     status();
     layout(true);
+    const newBody = (split ? pane : sheet).querySelector(".body");
+    if (newBody && oldId === active?.id) newBody.scrollTop = offset;
     if (filters.open) renderOptions();
   }
   function status() {
@@ -227,47 +368,72 @@ document.addEventListener("DOMContentLoaded", () => {
         (offline ? " • Offline Mode" : "");
   }
   const cacheKey = "kmc-public-performances-page-v1";
+  for (const dialog of [gallery, viewer])
+    dialog.addEventListener("close", () => {
+      if (queued && !gallery.open && !viewer.open) {
+        const next = queued;
+        queued = null;
+        populate(next);
+      }
+    });
+  let initialized = false;
   async function load() {
-    if (loading || gallery.open || viewer.open) return;
+    if (!initialized) return;
+    if (loading) return;
     if (demo) return populate(demo);
     loading = true;
-    $("refresh").textContent = "Updating…";
+    if (!updated) {
+      if (offline) layout(true);
+      $("refresh").textContent = "Loading…";
+    }
     try {
       const store = window.KMCDataStore;
       const content = async (key) =>
         (await db.collection("siteContent").doc(key).get()).data();
-      const [records, team, music] = await Promise.all([
-        store
-          ? store.getPerformances()
-          : db
-              .collection("performances")
-              .orderBy("date")
-              .get()
-              .then((q) => q.docs.map((d) => ({ ...d.data(), id: d.id }))),
-        (store ? store.getTeam() : content("team")).catch(() => null),
-        (store ? store.getArrangements() : content("arrangements")).catch(
-          () => null,
-        ),
-      ]);
+      const [records, team, music] =
+        (await limited(
+          Promise.all([
+            store
+              ? store.getPerformances()
+              : db
+                  .collection("performances")
+                  .orderBy("date")
+                  .get()
+                  .then((q) => q.docs.map((d) => ({ ...d.data(), id: d.id }))),
+            (store ? store.getTeam() : content("team")).catch(() => null),
+            (store ? store.getArrangements() : content("arrangements")).catch(
+              () => null,
+            ),
+          ]),
+          25000,
+        )) || [];
+      if (!Array.isArray(records)) throw Error("No catalogue");
       const data = {
         records: records.filter((p) => !p.hidden),
-        members: team?.members?.map(({ id, name, service }) => ({
-          id,
-          name,
-          service,
-        })),
-        arrangements: music?.arrangements,
+        members:
+          team?.members?.map(({ id, name, service }) => ({
+            id,
+            name,
+            service,
+          })) ?? snapshot?.members,
+        arrangements: music?.arrangements ?? snapshot?.arrangements,
         savedAt: Date.now(),
       };
       offline = false;
       populate(data);
-      try {
-        localStorage.setItem(cacheKey, JSON.stringify(data));
-      } catch {}
+      saveCatalogue(data);
     } catch (e) {
       offline = true;
       if (updated) status();
-      else $("refresh").textContent = "Couldn’t load performances · Try again";
+      else {
+        cards.removeAttribute("aria-busy");
+        cards.replaceChildren(
+          btn("Couldn’t load performances · Try again", load),
+        );
+        pane.replaceChildren();
+        sheet.close();
+        $("refresh").textContent = "Try again";
+      }
     } finally {
       loading = false;
     }
@@ -339,6 +505,10 @@ document.addEventListener("DOMContentLoaded", () => {
     return c;
   }
   function render(force = false) {
+    if (!updated) {
+      if (!offline || loading) skeleton();
+      return;
+    }
     const id = idFromHash();
     let rows = visible();
     const target = id && all.find((p) => p.id === id);
@@ -474,6 +644,8 @@ document.addEventListener("DOMContentLoaded", () => {
                   /^(https:|data:)/.test(src)
                     ? src
                     : "data:image/jpeg;base64," + src,
+                  "",
+                  true,
                 ),
               );
           });
@@ -718,6 +890,11 @@ document.addEventListener("DOMContentLoaded", () => {
       v.muted = true;
       v.playsInline = true;
       v.preload = "metadata";
+      v.classList.add("loading-image");
+      for (const type of ["loadedmetadata", "error"])
+        v.addEventListener(type, () => v.classList.remove("loading-image"), {
+          once: true,
+        });
       v.src = item.url;
       b.append(v);
     } else b.append(picture(src || item.url));
@@ -942,7 +1119,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!item.video) {
       m.alt = "Performance photo " + (i + 1);
       m.onload = ready;
-      m.src = item.url;
+      loadPicture(m, item.url);
       return;
     }
     video = m;
@@ -1022,14 +1199,29 @@ document.addEventListener("DOMContentLoaded", () => {
     { passive: true },
   );
   $("count").onclick = () => $("list").scrollTo({ top: 0, behavior: "smooth" });
-  if (!demo) {
+  $("filter").disabled = true;
+  layout(true);
+  async function restore() {
+    if (demo) return;
     try {
-      const cached = JSON.parse(localStorage.getItem(cacheKey));
-      if (cached) populate(cached);
+      const data =
+        (await limited(readSaved("catalogue", "public"), 1200)) ||
+        JSON.parse(localStorage.getItem(cacheKey));
+      if (
+        !updated &&
+        data?.savedAt > Date.now() - 7 * 86400000 &&
+        Array.isArray(data.records)
+      )
+        populate(data);
     } catch {}
-
+  }
+  restore();
+  function startPage() {
+    initialized = true;
+    db = window.kmcFirebase?.db;
     try {
       window.firebase?.auth?.().onAuthStateChanged((account) => {
+        if (!account && !user) return;
         user = account;
 
         photos.clear();
@@ -1037,6 +1229,10 @@ document.addEventListener("DOMContentLoaded", () => {
         if (filters.open) renderOptions();
       });
     } catch {}
+
+    load();
   }
-  load();
-});
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", startPage, { once: true });
+  else startPage();
+})();

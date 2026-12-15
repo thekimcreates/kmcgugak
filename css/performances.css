@@ -824,3 +824,84 @@ dialog header {
 #list {
   overflow-anchor: none;
 }
+
+.placeholder,
+.loading-image,
+#sheet .placeholder.cover {
+  background: linear-gradient(
+      100deg,
+      transparent 30%,
+      var(--gleam) 49%,
+      transparent 68%
+    )
+    100% 0 / 230% 100% var(--bone);
+  animation: performance-shimmer 1.65s ease-in-out infinite;
+}
+:root {
+  --gleam: #ffffff91;
+  --bone: #ede8ea;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --gleam: #ffffff12;
+    --bone: #272327;
+  }
+}
+@keyframes performance-shimmer {
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .placeholder,
+  .loading-image,
+  #sheet .placeholder.cover {
+    animation: none;
+  }
+}
+.placeholder:not(.cover) {
+  border-radius: 8px;
+}
+.title-line {
+  height: 20px;
+  width: 62%;
+}
+.date-line,
+.music-line,
+.member-line {
+  margin-top: 9px;
+  height: 12px;
+  width: 83%;
+}
+.music-line {
+  width: 46%;
+}
+.skeleton-tiles {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+}
+.skeleton-tiles .thumb {
+  aspect-ratio: auto;
+}
+.skeleton-body .title-line {
+  margin: 24px 0 20px;
+  width: 42%;
+}
+.member-line {
+  margin: 0 0 24px;
+  width: 73%;
+}
+.member-line:nth-child(odd) {
+  width: 57%;
+}
+#sheet > .meta {
+  position: static;
+  background: none;
+  flex: none;
+  padding: 16px 20px;
+}
+#sheet .placeholder.cover {
+  flex: none;
+}
