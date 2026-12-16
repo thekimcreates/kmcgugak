@@ -5,7 +5,7 @@
   if (!$("cards")) {
     const url = new URL(location.href);
     if (!url.searchParams.has("pageVersion")) {
-      url.searchParams.set("pageVersion", "26p7");
+      url.searchParams.set("pageVersion", "26p8");
       location.replace(url.href);
     }
     return;
@@ -905,7 +905,7 @@
     const address = p.locationAddress || "";
     map.append(
       link(
-        "↗  Open in Maps",
+        "Open in Maps",
         (/iPhone|iPad|Macintosh/.test(navigator.userAgent)
           ? "https://maps.apple.com/?q="
           : "https://www.google.com/maps/search/?api=1&query=") +
@@ -913,6 +913,12 @@
         "",
       ),
     );
+    const arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    arrow.setAttribute("viewBox", "0 0 18 18");
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.innerHTML =
+      '<path d="M1.7 8.6 16 2l-6.6 14.3-1.6-6.1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>';
+    map.firstElementChild.prepend(arrow);
     if (address)
       map.append(
         el(

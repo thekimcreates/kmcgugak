@@ -126,9 +126,30 @@ nav div {
 nav a {
   color: inherit;
 }
-nav [aria-current] {
-  color: var(--red);
-  font-weight: 700;
+nav div a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  padding: 10px 0;
+  color: light-dark(#1d1d1f, #f5f5f7);
+  font:
+    500 0.95rem/1 Inter,
+    -apple-system,
+    sans-serif;
+  opacity: 0.82;
+}
+nav div a:is(:hover, :focus-visible, [aria-current]) {
+  opacity: 1;
+  filter: none;
+}
+nav [aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 3px;
+  height: 2px;
+  border-radius: 999px;
+  background: #8b0000;
 }
 #menu {
   display: none;
@@ -332,7 +353,13 @@ header {
   border-radius: 8px;
   font-weight: 600;
 }
+#pane,
+#sheet {
+  color: light-dark(black, white);
+  --muted: light-dark(rgb(0 0 0 / 54%), rgb(255 255 255 / 70%));
+}
 .info {
+  gap: 20px;
   padding: 16px 20px 0;
   align-items: start;
 }
@@ -340,14 +367,51 @@ header {
   padding: 0;
   flex: 1;
 }
+.info > * {
+  min-width: 0;
+  flex: 1;
+}
+:is(#pane, #sheet) .meta strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font:
+    700 18px/1.22 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+}
+:is(#pane, #sheet) :is(.meta, .map) p {
+  margin-top: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 .map {
-  max-width: 50%;
   text-align: right;
 }
 .map a,
 .link {
-  border-color: var(--line);
-  font-size: 13px;
+  max-width: 100%;
+  color: var(--red);
+  box-shadow: none;
+  backdrop-filter: none;
+  min-height: 44px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.map a {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 12px;
+  padding: 11px 15px;
+  font-size: 17px;
+  line-height: 20px;
+  gap: 8px;
+}
+.map svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 .body {
   padding: 0 20px 32px;
@@ -355,14 +419,17 @@ header {
   flex: 1;
 }
 .body h3 {
-  margin: 23px 0 12px;
+  margin: 24px 0 12px;
+  font:
+    700 18px/1.22 -apple-system,
+    sans-serif;
 }
 .row button {
   color: var(--red);
 }
 .person {
-  height: 40px;
-  border-bottom: 1px solid var(--edge);
+  padding: 4px 0;
+  min-height: 28px;
   color: inherit;
   margin: 0;
   break-inside: avoid;
@@ -377,7 +444,17 @@ header {
   }
 }
 .link {
-  margin: 0 6px 6px 0;
+  margin: 0 8px 8px 0;
+  font-size: 12px;
+  font-weight: 400;
+  background: light-dark(#8b233214, #8b233238);
+  border: none;
+  padding: 8px 12px;
+  border-radius: 20px;
+}
+.link::after {
+  content: "↗";
+  font-size: 14px;
 }
 dialog {
   padding: 0;
@@ -453,13 +530,45 @@ body:not(.wide) dialog:not([open]),
   bottom: 0;
   width: 100%;
   color: white;
-  background: linear-gradient(transparent, #000c);
-  padding-top: 44px;
+  padding: 0 20px 18px;
+  pointer-events: none;
+}
+#sheet .cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 25%, #000e);
+  pointer-events: none;
+  z-index: 1;
+}
+#sheet .cover .meta {
+  z-index: 2;
+}
+#sheet .cover::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: calc(50% - 18px);
+  width: 36px;
+  height: 4px;
+  border-radius: 3px;
+  background: #fffc;
+  z-index: 2;
+  pointer-events: none;
 }
 #sheet .meta p {
   color: white;
 }
-#sheet .close,
+#sheet .close {
+  position: absolute;
+  z-index: 3;
+  left: 16px;
+  top: 16px;
+  width: 44px;
+  height: 44px;
+  background: var(--glass);
+  color: light-dark(black, white);
+}
 #viewer .close {
   position: absolute;
   top: 14px;
