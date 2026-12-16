@@ -5,7 +5,7 @@
   if (!$("cards")) {
     const url = new URL(location.href);
     if (!url.searchParams.has("pageVersion")) {
-      url.searchParams.set("pageVersion", "26p8");
+      url.searchParams.set("pageVersion", "26p9");
       location.replace(url.href);
     }
     return;
@@ -178,7 +178,7 @@
   function dismiss(d) {
     if (d === sheet) route("");
     else if (d === viewer) closeViewer();
-    else if (d === gallery) closeGrid();
+    else if (d === gallery) closeCard(d);
     else d.close();
   }
   for (const d of document.querySelectorAll("dialog")) {
@@ -959,7 +959,6 @@
       close.setAttribute("aria-label", "Close details");
       hero.append(meta(p), close);
       host.append(hero);
-      dragClose(hero, sheet);
       if (items.length || p.stamp < Date.now()) {
         const row = el("div", "row"),
           preview = el("div", "preview");
@@ -986,36 +985,131 @@
       );
     host.append(body);
   }
-  function dragClose(handle, d) {
-    handle.style.touchAction = "none";
-    handle.onpointerdown = (e) => {
-      if (e.target.closest("button")) return;
-      const y = e.clientY;
-      handle.setPointerCapture(e.pointerId);
-      handle.onpointermove = (m) =>
-        (d.style.translate = "0 " + Math.max(0, m.clientY - y) + "px");
-      handle.onpointerup = (m) => {
-        handle.onpointermove = null;
-        if (d === gallery && m.clientY - y > 75) {
-          closeGrid();
+  // Keep native scrolling until a downward gesture starts at the scroll boundary.
+  function dragClose(d, selector) {
+    let drag,
+      rebound,
+      blockClick = false;
+    const clear = () => {
+      drag = null;
+      rebound?.cancel();
+      d.style.translate = "";
+    };
+    function start(e, point) {
+      if (!d.open || d.classList.contains("leaving") || !inside(d, point))
+        return;
+      blockClick = false;
+      const scroll = e.target.closest(selector);
+      drag = {
+        x: point.clientX,
+        y: point.clientY,
+        scrolled: scroll?.scrollTop > 1,
+        id: point.identifier ?? point.pointerId,
+        samples: [[e.timeStamp, point.clientY]],
+        distance: 0,
+        moving: false,
+      };
+    }
+    function move(e, point) {
+      if (!drag || !point || drag.id !== (point.identifier ?? point.pointerId))
+        return;
+      const dy = point.clientY - drag.y;
+      if (!drag.moving) {
+        const dx = Math.abs(point.clientX - drag.x);
+        if (Math.max(dx, Math.abs(dy)) < 7) return;
+        if (
+          dy <= dx ||
+          drag.scrolled ||
+          (!e.cancelable && e.type === "touchmove")
+        ) {
+          drag = null;
           return;
         }
-        if (d === gallery)
-          d.animate(
-            [{ translate: d.style.translate }, { translate: "0 0" }],
-            timing(190),
-          );
+        rebound?.cancel();
+        drag.moving = true;
+        blockClick = true;
+        if (
+          e.pointerId != null &&
+          d.hasPointerCapture(e.pointerId) === false &&
+          e.isTrusted
+        )
+          d.setPointerCapture(e.pointerId);
+      }
+      if (e.cancelable) e.preventDefault();
+      drag.samples.push([e.timeStamp, point.clientY]);
+      while (drag.samples.length > 2 && drag.samples[1][0] < e.timeStamp - 100)
+        drag.samples.shift();
+      drag.distance = Math.max(0, Math.min(dy, (d.offsetHeight * 0.35) / 0.9));
+      d.style.translate = "0 " + drag.distance + "px";
+    }
+    function finish(e, cancel = false) {
+      const g = drag;
+      drag = null;
+      if (!g?.moving) return;
+      const [time, y] = g.samples[0],
+        [last, end] = g.samples.at(-1);
+      const speed =
+        e.timeStamp - last > 85
+          ? 0
+          : ((end - y) * 1000) / Math.max(12, e.timeStamp - time);
+      if (
+        !cancel &&
+        g.distance > 0 &&
+        (speed > 700 || g.distance > d.offsetHeight / 9)
+      ) {
+        closeCard(d);
+      } else {
+        const from = d.style.translate;
         d.style.translate = "";
-        if (m.clientY - y > 75) dismiss(d);
-      };
-      handle.onpointercancel = () => {
-        handle.onpointermove = null;
-        d.style.translate = "";
-      };
-    };
+        rebound = d.animate(
+          [{ translate: from }, { translate: "0 0" }],
+          timing(220),
+        );
+      }
+    }
+    d.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 1) start(e, e.touches[0]);
+        else finish(e, true);
+      },
+      { passive: true },
+    );
+    d.addEventListener("touchmove", (e) => move(e, e.touches[0]), {
+      passive: false,
+    });
+    d.addEventListener("touchend", (e) => finish(e));
+    d.addEventListener("touchcancel", (e) => finish(e, true));
+    d.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "touch" && e.button === 0 && e.isPrimary)
+        start(e, e);
+    });
+    d.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "touch" && drag?.id === e.pointerId) move(e, e);
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      d.addEventListener(type, (e) => {
+        if (e.pointerType !== "touch" && drag?.id === e.pointerId)
+          finish(e, type !== "pointerup");
+      });
+    }
+    d.addEventListener("dragstart", (e) => e.preventDefault());
+    d.addEventListener(
+      "click",
+      (e) => {
+        if (blockClick && e.detail) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          blockClick = false;
+        }
+      },
+      true,
+    );
+    d.addEventListener("close", clear);
   }
-  dragClose(gallery.querySelector("header"), gallery);
-  dragClose(filters.querySelector("header"), filters);
+  dragClose(sheet, ".body");
+  dragClose(gallery, "#gallery-scroll");
+  dragClose(filters, "#options");
   function openGrid() {
     grid.replaceChildren(...items.map((_, i) => thumb(i, openPhoto)));
     if (!items.length) grid.append(el("p", "", "No gallery media yet."));
@@ -1027,19 +1121,20 @@
     duration: reduced() ? 0 : duration,
     easing: "cubic-bezier(.22,.72,.16,1)",
   });
-  function closeGrid() {
-    if (!gallery.open || gallery.classList.contains("leaving")) return;
-    const from = gallery.getBoundingClientRect();
-    gallery.style.translate = "";
-    const dy = from.top - gallery.getBoundingClientRect().top;
-    gallery.classList.add("leaving");
-    const effect = gallery.animate(
+  function closeCard(d) {
+    if (!d.open || d.classList.contains("leaving")) return;
+    const from = d.getBoundingClientRect();
+    d.style.translate = "";
+    const dy = from.top - d.getBoundingClientRect().top;
+    d.classList.add("leaving");
+    const effect = d.animate(
       [
         { transform: "translateY(" + dy + "px)", opacity: 1 },
         {
-          transform: document.body.classList.contains("wide")
-            ? "translateY(" + (dy + 42) + "px) scale(.91)"
-            : "translateY(105%)",
+          transform:
+            d !== sheet && document.body.classList.contains("wide")
+              ? "translateY(" + (dy + 42) + "px) scale(.91)"
+              : "translateY(105%)",
           opacity: 0,
         },
       ],
@@ -1047,11 +1142,14 @@
     );
     effect.finished
       .then(() => {
-        gallery.close();
+        if (d.open) {
+          if (d === sheet) route("");
+          else d.close();
+        }
         effect.cancel();
-        gallery.classList.remove("leaving");
+        d.classList.remove("leaving");
       })
-      .catch(() => gallery.classList.remove("leaving"));
+      .catch(() => d.classList.remove("leaving"));
   }
   function previewURL(item) {
     return [
