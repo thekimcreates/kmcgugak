@@ -1,0 +1,17 @@
+// Add this match inside match /databases/{database}/documents.
+// Keep existing memberProfiles and other rules intact.
+match /performanceAvatars/{id} {
+  function owner() {
+    return request.auth != null && request.auth.uid == id
+      && request.auth.token.get('memberId', '') == id;
+  }
+  function currentPicture(data) {
+    return data.keys().hasOnly(['photoBase64'])
+      && data.photoBase64 is string
+      && data.photoBase64.size() > 0 && data.photoBase64.size() <= 150000
+      && data.photoBase64 == get(/databases/$(database)/documents/memberProfiles/$(id)).data.photoBase64;
+  }
+  allow get: if owner() || (resource != null && currentPicture(resource.data));
+  allow create, update: if owner() && currentPicture(request.resource.data);
+  allow delete: if owner();
+}

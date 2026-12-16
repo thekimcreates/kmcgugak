@@ -5,7 +5,7 @@
   if (!$("cards")) {
     const url = new URL(location.href);
     if (!url.searchParams.has("pageVersion")) {
-      url.searchParams.set("pageVersion", "26p9");
+      url.searchParams.set("pageVersion", "26p10");
       location.replace(url.href);
     }
     return;
@@ -178,7 +178,7 @@
   function dismiss(d) {
     if (d === sheet) route("");
     else if (d === viewer) closeViewer();
-    else if (d === gallery) closeCard(d);
+    else if (d === gallery || d === filters) closeCard(d);
     else d.close();
   }
   for (const d of document.querySelectorAll("dialog")) {
@@ -202,11 +202,32 @@
       e.clientY <= r.bottom
     );
   }
-  $("menu").onclick = () =>
-    $("menu").setAttribute(
-      "aria-expanded",
-      document.querySelector("nav").classList.toggle("open"),
-    );
+  const nav = document.querySelector("nav"),
+    menu = $("menu");
+  function setMenu(open) {
+    nav.classList.toggle("open", open);
+    menu.setAttribute("aria-expanded", String(open));
+  }
+  menu.onclick = () => setMenu(!nav.classList.contains("open"));
+  document.addEventListener("pointerdown", (e) => {
+    if (!nav.contains(e.target)) setMenu(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && nav.classList.contains("open")) {
+      setMenu(false);
+      menu.focus();
+    }
+  });
+  nav.addEventListener("focusout", (e) => {
+    if (e.relatedTarget && !nav.contains(e.relatedTarget)) setMenu(false);
+  });
+  nav.addEventListener("click", (e) => {
+    if (e.target.closest("a")) setMenu(false);
+  });
+  matchMedia("(max-width:839px)").addEventListener("change", () =>
+    setMenu(false),
+  );
+  const profileIds = new Map();
   const groups = ["Arrangements", "Members", "Year"],
     chosen = groups.map(() => new Set());
   let all = [],
@@ -313,6 +334,7 @@
     const oldId = active?.id;
 
     names = new Map();
+    profileIds.clear();
     for (const m of data.members || []) {
       const parts = m.name
         ?.toLowerCase()
@@ -321,9 +343,20 @@
         .filter(Boolean);
       const yr = m.service?.match(/(?:19|20)(\d\d)\s*[-–—]/)?.[1];
       if (!m.name) continue;
-      if (m.id) names.set(m.id, m.name);
-      if (yr && parts?.length)
-        names.set(yr + parts.at(-1) + parts[0][0], m.name);
+      const derived =
+        yr && parts?.length ? yr + parts.at(-1) + parts[0][0] : "";
+      const id = String(
+        m.memberId ||
+          (/^\d{2}[a-z]/i.test(m.id || "") ? m.id : derived) ||
+          m.id ||
+          "",
+      )
+        .trim()
+        .toLowerCase();
+      for (const alias of [m.id, m.memberId, derived].filter(Boolean)) {
+        names.set(alias, m.name);
+        profileIds.set(alias, id);
+      }
     }
     const labels = new Map(
       (data.arrangements || []).map((m) => [
@@ -412,7 +445,8 @@
       const data = {
         records: records.filter((p) => !p.hidden),
         members:
-          team?.members?.map(({ id, name, service }) => ({
+          team?.members?.map(({ id, name, service, memberId }) => ({
+            memberId,
             id,
             name,
             service,
@@ -488,7 +522,7 @@
     if (viewer.open) viewer.close();
     gallery.close();
     pendingLink = true;
-    if (filters.open) filters.close();
+    if (filters.open) closeCard(filters);
     render();
   });
   function meta(p) {
@@ -613,6 +647,34 @@
       }),
     );
   }
+  async function filterPhoto(id) {
+    const collection = user ? "memberProfiles" : "performanceAvatars";
+    try {
+      const doc = await db
+        .collection(collection)
+        .doc(id)
+        .get({ source: "server" });
+      const photo = doc.data()?.photoBase64;
+      if (typeof photo !== "string" || photo.length > 150000) return "";
+      const raw = photo
+        .replace(/^data:image\/(jpeg|png|webp);base64,/i, "")
+        .replace(/\s/g, "");
+      const mime = raw.startsWith("/9j/")
+        ? "jpeg"
+        : raw.startsWith("iVBOR")
+          ? "png"
+          : raw.startsWith("UklGR")
+            ? "webp"
+            : "";
+      return mime ? "data:image/" + mime + ";base64," + raw : "";
+    } catch {
+      return "";
+    }
+  }
+  filters.addEventListener("close", () => {
+    photos.clear();
+    $("options").replaceChildren();
+  });
   function renderOptions() {
     updateFilters();
     const o = $("options");
@@ -625,30 +687,26 @@
       box.type = "checkbox";
       box.checked = chosen[tab].has(v);
       if (tab === 1) {
-        const avatar = el("span", "avatar", name(v)[0]);
+        const avatar = el("span", "avatar");
+        avatar.setAttribute("aria-hidden", "true");
         label.append(avatar);
-        if (user && db && /^[\w-]+$/.test(v)) {
-          if (!photos.has(v))
-            photos.set(
-              v,
-              db
-                .collection("memberProfiles")
-                .doc(v)
-                .get()
-                .then((d) => d.data()?.photoBase64)
-                .catch(() => ""),
-            );
-          photos.get(v).then((src) => {
-            if (src && avatar.isConnected)
-              avatar.replaceChildren(
-                picture(
-                  /^(https:|data:)/.test(src)
-                    ? src
-                    : "data:image/jpeg;base64," + src,
-                  "",
-                  true,
-                ),
-              );
+        const key = String(v).trim().toLowerCase();
+        const id = /^\d{2}[a-z][a-z0-9_-]*$/.test(key)
+          ? key
+          : profileIds.get(v) || key;
+        if (db && /^[a-z0-9_-]{3,100}$/.test(id)) {
+          if (!photos.has(id)) photos.set(id, filterPhoto(id));
+          photos.get(id).then((src) => {
+            if (!src || !avatar.isConnected) return;
+            const img = new Image();
+            img.alt = "";
+            img.onload = () => {
+              if (avatar.isConnected) {
+                avatar.replaceChildren(img);
+                avatar.classList.add("loaded");
+              }
+            };
+            img.src = src;
           });
         }
       }
@@ -672,7 +730,7 @@
     render();
   };
   $("apply").onclick = () => {
-    filters.close();
+    closeCard(filters);
     $("list").scrollTop = 0;
   };
   const responses = {

@@ -109,7 +109,9 @@ label,
   gap: 12px;
 }
 nav {
-  padding: 10px 3%;
+  padding: 10px max(20px, env(safe-area-inset-right)) 10px
+    max(20px, env(safe-area-inset-left));
+  position: relative;
   border-bottom: 1px solid var(--edge);
   z-index: 2;
   background: var(--bg);
@@ -156,22 +158,76 @@ nav [aria-current]::after {
 }
 @media (max-width: 839px) {
   #menu {
-    display: block;
-    font-size: 22px;
+    display: grid;
+    place-items: center;
     width: 44px;
+    height: 44px;
+  }
+  #menu span,
+  #menu::before,
+  #menu::after {
+    content: "";
+    grid-area: 1/1;
+    width: 21px;
+    height: 2px;
+    background: currentColor;
+    border-radius: 2px;
+    transition:
+      transform 0.25s ease,
+      opacity 0.18s ease;
+  }
+  #menu::before {
+    transform: translateY(-6px);
+  }
+  #menu::after {
+    transform: translateY(6px);
+  }
+  nav.open #menu::before {
+    transform: rotate(45deg);
+  }
+  nav.open #menu::after {
+    transform: rotate(-45deg);
+  }
+  nav.open #menu span {
+    opacity: 0;
+    transform: scaleX(0);
   }
   nav div {
-    display: none;
+    display: grid;
     position: absolute;
-    top: 66px;
+    top: 100%;
     left: 0;
     right: 0;
+    gap: 8px;
     background: var(--bg);
-    padding: 20px;
+    padding: 12px 20px 20px;
+    max-height: calc(100dvh - 70px);
+    overflow: auto;
     box-shadow: 0 16px 24px #0002;
+    visibility: hidden;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(-10px) scaleY(0.96);
+    transform-origin: top;
+    transition:
+      opacity 0.2s ease,
+      transform 0.26s ease,
+      visibility 0s 0.26s;
   }
   nav.open div {
-    display: grid;
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
+    opacity: 1;
+    transition-delay: 0s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  nav div,
+  #menu span,
+  #menu::before,
+  #menu::after {
+    transition: none;
   }
 }
 main {
@@ -565,18 +621,6 @@ body:not(.wide) dialog:not([open]),
   pointer-events: none;
   z-index: 1;
 }
-#sheet .cover::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  left: calc(50% - 18px);
-  width: 36px;
-  height: 4px;
-  border-radius: 3px;
-  background: #fffc;
-  z-index: 2;
-  pointer-events: none;
-}
 #sheet .meta p {
   color: white;
 }
@@ -852,6 +896,18 @@ label input {
 #tabs,
 dialog header {
   flex: none;
+}
+.avatar:not(.loaded)::before {
+  content: "";
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 8px #ad2335;
+}
+.avatar.loaded img {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
 }
 .avatar {
   flex: none;

@@ -13,22 +13,22 @@
       content="Browse KMC Gugak performances by arrangement, member or year. Explore locations, videos and photos."
     />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500&amp;display=swap">
-    <link rel="stylesheet" href="/css/performances.css?v=26p9" />
+    <link rel="stylesheet" href="/css/performances.css?v=26p10" />
   </head>
   <body>
     <nav>
       <a href="/" aria-label="Home"
         ><img src="/assets/logo/kmc-gugak-animated-source.png" alt="KMC Gugak"
       /></a>
-      <div>
+      <div id="page-links">
         <a href="/">Home</a><a href="/about/">About</a
         ><a aria-current="page" href="/performances/">Performances</a
         ><a href="/arrangements/">Arrangements</a
         ><a href="/team/">Team</a
         >
       </div>
-      <button id="menu" aria-expanded="false" aria-label="Navigation">
-        ☰
+      <button id="menu" aria-expanded="false" aria-label="Navigation" aria-controls="page-links">
+        <span aria-hidden="true"></span>
       </button>
     </nav>
     <main>
@@ -101,6 +101,6 @@
       defer
       src="https://www.gstatic.com/firebasejs/12.16.0/firebase-auth-compat.js"
     ></script>
-    <script src="/js/performances.js?v=26p9"></script>
+    <script src="/js/performances.js?v=26p10"></script>
   </body>
 </html>
