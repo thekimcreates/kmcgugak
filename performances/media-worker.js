@@ -1,84 +1,41 @@
 "use strict";
-// Only public performance images. Do not intercept navigation, profiles, video or API calls.
-const CACHE = "kmc-public-performance-images-v1";
-const ROOT =
-  "/v0/b/kmc-samulnori.firebasestorage.app/o/performance-highlights/";
-const MAX = 120,
-  TTL = 7 * 86400000;
-self.addEventListener("install", (event) =>
-  event.waitUntil(self.skipWaiting()),
-);
-self.addEventListener("activate", (event) =>
-  event.waitUntil(self.clients.claim()),
-);
-const expiryKey = new URL("image-expirations", self.registration.scope).href;
-let writes = Promise.resolve();
-function remember(cache, request, response) {
-  const copy = response.clone();
-  writes = writes
-    .then(async () => {
-      const previous = await cache.match(expiryKey);
-      const dates = previous ? await previous.json() : {};
-      await cache.put(request, copy);
-      dates[request.url] = Date.now();
-      const keys = Object.keys(dates).sort((a, b) => dates[b] - dates[a]);
-      for (const url of keys.slice(MAX)) {
-        await cache.delete(url);
-        delete dates[url];
-      }
-      await cache.put(expiryKey, new Response(JSON.stringify(dates)));
-    })
-    .catch(() => {});
-  return writes;
-}
-async function read(request, keep) {
-  let cache, hit;
+importScripts("/js/cache-budget.js?v=500m1");
+const ROOT="/v0/b/kmc-samulnori.firebasestorage.app/o/performance-highlights/";
+function allowed(src) {
   try {
-    cache = await caches.open(CACHE);
-    hit = await cache.match(request);
-    if (hit) {
-      const index = await cache.match(expiryKey);
-      if (index && Date.now() - (await index.json())[request.url] < TTL)
-        return hit;
+    const u=new URL(src);
+    return u.origin==="https://firebasestorage.googleapis.com" &&
+      decodeURIComponent(u.pathname).startsWith(ROOT);
+  } catch { return false; }
+}
+self.addEventListener("install",e=>e.waitUntil(self.skipWaiting()));
+self.addEventListener("activate",e=>e.waitUntil(Promise.all([self.clients.claim(),KmcCache.trim()])));
+async function load(request,keep) {
+  const key=request.url;
+  try {
+    const hit=await KmcCache.get(key);
+    if(hit) return new Response(hit,{headers:{"Content-Type":hit.type}});
+    // Opaque cross-origin responses cannot be weighed. Request a readable
+    // copy, and let the browser display the original when CORS is unavailable.
+    const response=await fetch(key,{mode:"cors",credentials:"omit",cache:"no-store"});
+    if(!response.ok) return fetch(request);
+    const type=response.headers.get("Content-Type")||"";
+    if(/^image\//i.test(type)&&Number(response.headers.get("Content-Length"))<=KmcCache.capacity){
+      const copy=response.clone();
+      keep(copy.blob().then(blob=>KmcCache.put(key,blob)).catch(()=>{}));
     }
-  } catch {}
-  try {
-    const response = await fetch(request);
-    if (cache && (response.ok || response.type === "opaque"))
-      keep(remember(cache, request, response));
     return response;
-  } catch (e) {
-    if (hit) return hit;
-    throw e;
-  }
+  } catch {return fetch(request);}
 }
-self.addEventListener("fetch", (event) => {
-  const r = event.request;
-  if (r.method !== "GET" || r.destination !== "image" || r.mode !== "no-cors")
-    return;
-  const url = new URL(r.url);
-  if (
-    url.origin !== "https://firebasestorage.googleapis.com" ||
-    !decodeURIComponent(url.pathname).startsWith(ROOT)
-  )
-    return;
-  let work;
-  const response = read(r, (task) => {
-    work = task;
-  });
-  event.respondWith(response);
-  event.waitUntil(
-    response.then(
-      () => work,
-      () => {},
-    ),
-  );
+self.addEventListener("fetch",e=>{
+  const r=e.request;
+  if(r.method!=="GET" || r.destination!=="image" || r.mode!=="no-cors" || !allowed(r.url))return;
+  let write;
+  const response=load(r,task=>{write=task;});
+  e.respondWith(response);
+  e.waitUntil(response.then(()=>write,()=>{}));
 });
-self.addEventListener("message", (event) => {
-  const url = event.data?.failedImage;
-  if (
-    typeof url === "string" &&
-    url.startsWith("https://firebasestorage.googleapis.com/")
-  )
-    event.waitUntil(caches.open(CACHE).then((cache) => cache.delete(url)));
+self.addEventListener("message",e=>{
+  const url=e.data?.failedImage;
+  if(typeof url==="string"&&allowed(url))e.waitUntil(KmcCache.remove(url));
 });

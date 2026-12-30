@@ -46,18 +46,6 @@
     }
   }
   // A blocked database or a full disk must never block live content.
-  const database = new Promise((resolve) => {
-    const request = indexedDB.open("kmc-public-performances", 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore("catalogue");
-    };
-    request.onsuccess = () => {
-      const db = request.result;
-      db.onversionchange = () => db.close();
-      resolve(db);
-    };
-    request.onerror = request.onblocked = () => resolve(null);
-  }).catch(() => null);
   function limited(task, ms) {
     let timer;
     return Promise.race([
@@ -67,29 +55,16 @@
       }),
     ]).finally(() => clearTimeout(timer));
   }
-  async function readSaved(store, key) {
+  async function readSaved() {
     try {
-      const db = await database;
-      if (db)
-        return await new Promise((resolve, reject) => {
-          const req = db.transaction(store).objectStore(store).get(key);
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = reject;
-        });
-    } catch {}
-    return null;
+      const blob = await window.KmcCache?.get("catalogue");
+      return blob ? JSON.parse(await blob.text()) : null;
+    } catch { return null; }
   }
   async function saveCatalogue(data) {
     try {
-      const db = await database;
-      if (!db) return;
-      const tx = db.transaction("catalogue", "readwrite");
-      tx.objectStore("catalogue").put(data, "public");
-      tx.oncomplete = () => {
-        try {
-          localStorage.removeItem(cacheKey);
-        } catch {}
-      };
+      const blob = new Blob([JSON.stringify(data)], {type:"application/json"});
+      if (await window.KmcCache?.put("catalogue", blob)) localStorage.removeItem(cacheKey);
     } catch {}
   }
   let worker;
@@ -1785,7 +1760,7 @@
     if (demo) return;
     try {
       const data =
-        (await limited(readSaved("catalogue", "public"), 1200)) ||
+        (await limited(readSaved(), 1200)) ||
         JSON.parse(localStorage.getItem(cacheKey));
       if (
         !updated &&

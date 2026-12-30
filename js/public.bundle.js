@@ -64,6 +64,9 @@ window.KMC_CONFIG = Object.freeze({
     const isAdminPage = /\/admin(?:\/|$)/.test(window.location.pathname);
     const shouldEnablePersistence = !isAdminPage && !isMacOSSafari;
 
+    if (shouldEnablePersistence && db && window.KmcCache) {
+        try { db.settings({ cacheSizeBytes: window.KmcCache.firestore, merge: true }); } catch {}
+    }
     const persistenceReady = shouldEnablePersistence && db && typeof db.enablePersistence === "function"
         ? db.enablePersistence({ synchronizeTabs: true }).then(() => true).catch((error) => {
             if (error?.code === "failed-precondition") {
@@ -135,7 +138,7 @@ window.KMC_CONFIG = Object.freeze({
         const entry = { value, savedAt: Date.now() };
         memory.set(key, entry);
         try {
-            localStorage.setItem(cacheKey(key), JSON.stringify(entry));
+            window.KmcCache?.store(cacheKey(key), JSON.stringify(entry));
         } catch (_) {
             // Safari private browsing and storage limits can disable localStorage.
         }

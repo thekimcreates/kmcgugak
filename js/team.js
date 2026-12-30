@@ -54,7 +54,7 @@
 
     const writeCache = data => {
         try {
-            localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+            window.KmcCache?.store(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
         } catch {
             // Caching is optional; private browsing/storage restrictions must not break the page.
         }

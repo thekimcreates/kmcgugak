@@ -16,7 +16,7 @@
         save(url) {
             cached = url || "";
             try {
-                if (cached) localStorage.setItem(key, cached);
+                if (cached) window.KmcCache?.store(key, cached);
                 else localStorage.removeItem(key);
             } catch (_) {}
         }
