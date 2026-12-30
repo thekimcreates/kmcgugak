@@ -426,7 +426,7 @@ button {
     right: 20px;
 
     width: auto;
-    max-width: none;
+    max-width: 1150px;
     margin: 0 auto;
 
     z-index: 10000;

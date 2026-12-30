@@ -214,7 +214,6 @@
     updated,
     offline = false,
     user = null,
-    version = 0,
     loading = false;
   const photos = new Map();
   function idFromHash() {
@@ -590,18 +589,16 @@
     if (split || !selected) sheet.close();
     if (!selected) {
       active = null;
-      version++;
       pane.replaceChildren();
       return;
     }
     if (!force && active === selected) return;
     active = selected;
-    const token = ++version;
     const host = split ? pane : sheet;
     (split ? sheet : pane).replaceChildren();
     host.replaceChildren();
     if (!split) show(sheet);
-    detail(selected, host, token);
+    detail(selected, host);
   }
   function updateFilters() {
     const count = visible().length;
@@ -708,116 +705,34 @@
     closeCard(filters);
     $("list").scrollTop = 0;
   };
-  const responses = {
-    going: "Going",
-    unsure: "Not sure",
-    notGoing: "Not going",
-  };
-  async function attendance(p) {
-    const account = user;
-    const token = await account.getIdToken();
-    const result = await fetch(
-      "https://us-central1-kmc-samulnori.cloudfunctions.net/getPerformanceAttendance",
-      {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + token,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ data: { performanceId: p.id } }),
-      },
-    );
-    const data = (await result.json()).result;
-    if (!result.ok || !data || account !== user)
-      throw Error("Attendance unavailable");
-    return data;
-  }
-  function people(p, body, token) {
-    const upcoming = p.stamp > Date.now();
+  function people(p, body) {
     const list = el("div", "people");
     body.append(el("h3", "", "Member Attendance"), list);
-    function fill({ responses: answers = {}, memberNames = {} } = {}) {
-      const recorded = new Set([
-        ...p.values[1],
-        ...Object.keys(memberNames),
-        ...Object.keys(answers),
-      ]);
-      const roster = [
-        ...new Map([...names.keys()].map((id) => [name(id), id])).values(),
-      ].filter(
-        (id) =>
-          ![...recorded].some(
-            (other) => other !== id && name(other) === name(id),
-          ),
-      );
-      const ids = [
-        ...new Set([
-          ...roster,
-          ...p.values[1],
-          ...Object.keys(memberNames),
-          ...Object.keys(answers),
-        ]),
-      ];
-      const answer = (id) =>
-        upcoming
-          ? answers[id]
-          : p.values[1].includes(id)
-            ? "going"
-            : "notGoing";
-      const rank = (id) =>
-        id === user?.uid
-          ? -1
-          : ({ going: 0, notGoing: 1, unsure: 2 }[answer(id)] ?? 3);
-      const full = (id) => memberNames[id] || name(id);
-      ids.sort(
-        (a, b) =>
-          rank(a) - rank(b) ||
-          full(a).split(" ").at(-1).localeCompare(full(b).split(" ").at(-1)) ||
-          full(a).localeCompare(full(b)),
-      );
-      list.replaceChildren();
-      if (!ids.length)
-        list.append(
-          el(
-            "p",
-            "",
-            p.membersTbd ? "Member list coming soon." : "No members listed.",
-          ),
-        );
-      for (const id of ids) {
-        const state = answer(id),
-          row = el(
-            "div",
-            "person " + (state || ""),
-            id === user?.uid ? "You (" + full(id) + ")" : full(id),
-          );
-        const mark = el(
-          "b",
-          "",
-          { going: "✓", notGoing: "×", unsure: "?" }[state] || "—",
-        );
-        mark.setAttribute(
-          "aria-label",
-          upcoming
-            ? responses[state] || "No response"
-            : state === "going"
-              ? "Attended"
-              : "Did not attend",
-        );
-        row.append(mark);
-        list.append(row);
-      }
+    const attended = new Set(p.values[1]);
+    const recordedNames = new Set([...attended].map((id) => name(id)));
+    const roster = new Map([...names.keys()].map((id) => [name(id), id]));
+    const ids = [...attended];
+    for (const [label, id] of roster) {
+      if (!recordedNames.has(label)) ids.push(id);
     }
-    fill();
-    if (user && upcoming)
-      attendance(p)
-        .then((data) => {
-          if (token === version) fill(data);
-        })
-        .catch(() => {
-          if (token === version)
-            list.before(el("p", "", "Couldn’t refresh attendance."));
-        });
+    const rank = (id) => id === user?.uid ? -1 : attended.has(id) ? 0 : 1;
+    ids.sort((a, b) =>
+      rank(a) - rank(b) ||
+      name(a).split(" ").at(-1).localeCompare(name(b).split(" ").at(-1)) ||
+      name(a).localeCompare(name(b)),
+    );
+    if (!ids.length) {
+      list.append(el("p", "", p.membersTbd ? "Member list coming soon." : "No members listed."));
+    }
+    for (const id of ids) {
+      const present = attended.has(id);
+      const row = el("div", present ? "person going" : "person notGoing",
+        id === user?.uid ? "You (" + name(id) + ")" : name(id));
+      const mark = el("b", "", present ? "✓" : "×");
+      mark.setAttribute("aria-label", present ? "Attended" : "Did not attend");
+      row.append(mark);
+      list.append(row);
+    }
   }
   function mediaFor(p) {
     return (p.galleryItems || [])
@@ -930,7 +845,7 @@
     if (item.video) b.append(videoTime(item, src ? null : b.firstChild));
     return b;
   }
-  function detail(p, host, token) {
+  function detail(p, host) {
     items = mediaFor(p);
     const body = el("div", "body"),
       hero = cover(p),
@@ -1009,14 +924,14 @@
       }
       body.append(el("h3", "", "Location"), map);
     }
-    people(p, body, token);
+    if (p.stamp <= Date.now()) people(p, body);
     const links = (p.externalLinks || []).filter((l) => safe(l.url));
     if (links.length)
       body.append(
         el("h3", "", "Links"),
         ...links.map((l) => link(l.label || l.title || l.url, l.url)),
       );
-    host.append(body);
+    if (body.childElementCount) host.append(body);
   }
   // Keep native scrolling until a downward gesture starts at the scroll boundary.
   function dragClose(d, selector) {
